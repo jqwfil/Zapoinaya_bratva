@@ -108,6 +108,102 @@ async function getRequestMember(env, request, tokenOverride) {
 }
 
 async function getWallPosts(env, memberId = null) {
+  const postScope = "(SELECT id FROM community_posts ORDER BY created_at DESC LIMIT 100)";
+  const [postsResult, commentsResult, postFilesResult, commentFilesResult, repliesResult] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, author_name, kind, message, created_at, likes_count FROM community_posts ORDER BY created_at DESC LIMIT 100"
+    ).all(),
+    env.DB.prepare(
+      "SELECT id, post_id, author_name, body, created_at, likes_count FROM post_comments WHERE post_id IN " + postScope + " ORDER BY created_at ASC LIMIT 2000"
+    ).all(),
+    env.DB.prepare(
+      "SELECT pa.post_id, mf.id, mf.file_name, mf.mime_type, mf.size_bytes FROM post_attachments pa JOIN media_files mf ON mf.id = pa.media_id WHERE pa.post_id IN " + postScope + " ORDER BY pa.position ASC"
+    ).all(),
+    env.DB.prepare(
+      "SELECT ca.comment_id, mf.id, mf.file_name, mf.mime_type, mf.size_bytes FROM comment_attachments ca JOIN media_files mf ON mf.id = ca.media_id WHERE ca.comment_id IN (SELECT id FROM post_comments WHERE post_id IN " + postScope + ") ORDER BY ca.position ASC"
+    ).all(),
+    env.DB.prepare(
+      "SELECT r.id, r.comment_id, r.author_id, r.author_name, r.body, r.created_at, r.likes_count FROM comment_replies r WHERE r.comment_id IN (SELECT id FROM post_comments WHERE post_id IN " + postScope + ") ORDER BY r.created_at ASC LIMIT 4000"
+    ).all()
+  ]);
+  const posts = postsResult.results || [];
+  if (!posts.length) return { posts: [] };
+
+  const postLikesByMe = new Set();
+  const commentLikesByMe = new Set();
+  const replyLikesByMe = new Set();
+  if (memberId) {
+    const [postLikes, commentLikes, replyLikes] = await Promise.all([
+      env.DB.prepare(
+        "SELECT post_id FROM post_likes WHERE member_id = ? AND post_id IN " + postScope
+      ).bind(memberId).all(),
+      env.DB.prepare(
+        "SELECT comment_id FROM comment_likes WHERE member_id = ? AND comment_id IN (SELECT id FROM post_comments WHERE post_id IN " + postScope + ")"
+      ).bind(memberId).all(),
+      env.DB.prepare(
+        "SELECT reply_id FROM reply_likes WHERE member_id = ? AND reply_id IN (SELECT id FROM comment_replies WHERE comment_id IN (SELECT id FROM post_comments WHERE post_id IN " + postScope + "))"
+      ).bind(memberId).all()
+    ]);
+    (postLikes.results || []).forEach(row => postLikesByMe.add(row.post_id));
+    (commentLikes.results || []).forEach(row => commentLikesByMe.add(row.comment_id));
+    (replyLikes.results || []).forEach(row => replyLikesByMe.add(row.reply_id));
+  }
+
+  const postAttachments = new Map();
+  (postFilesResult.results || []).forEach(file => {
+    if (!postAttachments.has(file.post_id)) postAttachments.set(file.post_id, []);
+    postAttachments.get(file.post_id).push({
+      id: file.id, fileName: file.file_name, mimeType: file.mime_type, sizeBytes: Number(file.size_bytes || 0)
+    });
+  });
+  const commentAttachments = new Map();
+  (commentFilesResult.results || []).forEach(file => {
+    if (!commentAttachments.has(file.comment_id)) commentAttachments.set(file.comment_id, []);
+    commentAttachments.get(file.comment_id).push({
+      id: file.id, fileName: file.file_name, mimeType: file.mime_type, sizeBytes: Number(file.size_bytes || 0)
+    });
+  });
+  const repliesByComment = new Map();
+  (repliesResult.results || []).forEach(reply => {
+    if (!repliesByComment.has(reply.comment_id)) repliesByComment.set(reply.comment_id, []);
+    repliesByComment.get(reply.comment_id).push({
+      id: reply.id,
+      authorId: reply.author_id,
+      authorName: reply.author_name,
+      body: reply.body,
+      createdAt: reply.created_at,
+      likesCount: Number(reply.likes_count || 0),
+      likedByMe: replyLikesByMe.has(reply.id)
+    });
+  });
+  const commentsByPost = new Map();
+  (commentsResult.results || []).forEach(comment => {
+    if (!commentsByPost.has(comment.post_id)) commentsByPost.set(comment.post_id, []);
+    commentsByPost.get(comment.post_id).push({
+      id: comment.id,
+      authorName: comment.author_name,
+      body: comment.body,
+      createdAt: comment.created_at,
+      attachments: commentAttachments.get(comment.id) || [],
+      likesCount: Number(comment.likes_count || 0),
+      likedByMe: commentLikesByMe.has(comment.id),
+      replies: repliesByComment.get(comment.id) || []
+    });
+  });
+  return {
+    posts: posts.map(post => ({
+      id: post.id,
+      authorName: post.author_name,
+      kind: post.kind,
+      message: post.message,
+      createdAt: post.created_at,
+      likesCount: Number(post.likes_count || 0),
+      likedByMe: postLikesByMe.has(post.id),
+      attachments: postAttachments.get(post.id) || [],
+      comments: commentsByPost.get(post.id) || []
+    }))
+  };
+}
   const postsResult = await env.DB.prepare(
     "SELECT id, author_name, kind, message, created_at, likes_count FROM community_posts ORDER BY created_at DESC LIMIT 100"
   ).all();
@@ -148,6 +244,95 @@ async function getWallPosts(env, memberId = null) {
       comments: commentsByPost.get(post.id) || []
     }))
   };
+}
+
+const MAX_MEDIA_BYTES = 8 * 1024 * 1024;
+const MAX_MEDIA_PER_ITEM = 3;
+const MEDIA_CHUNK_CHARS = 1200000;
+const ALLOWED_MEDIA_TYPES = new Set([
+  "image/jpeg", "image/png", "image/webp", "image/gif",
+  "video/mp4", "video/webm", "video/quicktime",
+  "audio/mpeg", "audio/mp3", "audio/mp4", "audio/aac",
+  "audio/wav", "audio/x-wav", "audio/ogg", "audio/webm", "audio/flac"
+]);
+
+function cleanFileName(value) {
+  const name = typeof value === "string" ? value.replace(/[\\/\\u0000-\\u001f\\u007f]/g, "_").trim() : "";
+  return (name || "media-file").slice(0, 160);
+}
+
+function parseMediaData(payload) {
+  const mimeType = typeof payload?.mimeType === "string" ? payload.mimeType.toLowerCase() : "";
+  const dataUrl = typeof payload?.dataUrl === "string" ? payload.dataUrl : "";
+  const prefix = "data:" + mimeType + ";base64,";
+  if (!ALLOWED_MEDIA_TYPES.has(mimeType) || !dataUrl.startsWith(prefix)) return null;
+  const base64 = dataUrl.slice(prefix.length);
+  if (!base64 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64) || base64.length % 4 !== 0) return null;
+  const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+  const sizeBytes = Math.max(0, Math.floor(base64.length * 3 / 4) - padding);
+  if (!sizeBytes || sizeBytes > MAX_MEDIA_BYTES) return null;
+  return { mimeType, base64, sizeBytes, fileName: cleanFileName(payload?.fileName) };
+}
+
+async function insertMediaFile(env, uploaderId, payload) {
+  const media = parseMediaData(payload);
+  if (!media) throw new Error("Файл не поддерживается или превышает 8 МБ. Используй JPG, PNG, GIF, WebP, MP4, WebM, MOV, MP3, WAV, OGG, AAC или FLAC.");
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO media_files (id, uploader_id, file_name, mime_type, size_bytes, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+    ).bind(id, uploaderId, media.fileName, media.mimeType, media.sizeBytes, createdAt)
+  ];
+  for (let offset = 0, index = 0; offset < media.base64.length; offset += MEDIA_CHUNK_CHARS, index++) {
+    statements.push(
+      env.DB.prepare(
+        "INSERT INTO media_file_chunks (media_id, chunk_index, data) VALUES (?, ?, ?)"
+      ).bind(id, index, media.base64.slice(offset, offset + MEDIA_CHUNK_CHARS))
+    );
+  }
+  await env.DB.batch(statements);
+  return { id, fileName: media.fileName, mimeType: media.mimeType, sizeBytes: media.sizeBytes };
+}
+
+async function validateOwnedMedia(env, mediaIds, uploaderId) {
+  if (!Array.isArray(mediaIds)) return [];
+  if (mediaIds.length > MAX_MEDIA_PER_ITEM) throw new Error("Можно прикрепить не больше трёх файлов.");
+  const ids = [...new Set(mediaIds.filter(id => typeof id === "string" && id.length <= 100))];
+  if (!ids.length) return [];
+  if (ids.length !== mediaIds.length) throw new Error("Вложения содержат повторяющиеся или неверные идентификаторы.");
+  const placeholders = ids.map(() => "?").join(",");
+  const result = await env.DB.prepare(
+    "SELECT id FROM media_files WHERE uploader_id = ? AND id IN (" + placeholders + ")"
+  ).bind(uploaderId, ...ids).all();
+  const found = new Set((result.results || []).map(row => row.id));
+  if (found.size !== ids.length) throw new Error("Одно из вложений не принадлежит твоему аккаунту или уже удалено.");
+  return ids;
+}
+
+async function addPostAttachments(env, postId, mediaIds) {
+  const statements = mediaIds.map((mediaId, index) =>
+    env.DB.prepare("INSERT INTO post_attachments (post_id, media_id, position) VALUES (?, ?, ?)").bind(postId, mediaId, index)
+  );
+  if (statements.length) await env.DB.batch(statements);
+}
+
+async function addCommentAttachments(env, commentId, mediaIds) {
+  const statements = mediaIds.map((mediaId, index) =>
+    env.DB.prepare("INSERT INTO comment_attachments (comment_id, media_id, position) VALUES (?, ?, ?)").bind(commentId, mediaId, index)
+  );
+  if (statements.length) await env.DB.batch(statements);
+}
+
+async function deleteMediaIds(env, ids) {
+  const uniqueIds = [...new Set(ids.filter(Boolean))];
+  if (!uniqueIds.length) return;
+  const statements = [];
+  for (const id of uniqueIds) {
+    statements.push(env.DB.prepare("DELETE FROM media_file_chunks WHERE media_id = ?").bind(id));
+    statements.push(env.DB.prepare("DELETE FROM media_files WHERE id = ?").bind(id));
+  }
+  await env.DB.batch(statements);
 }
 
 export default {
@@ -273,15 +458,20 @@ export default {
         return json({ error: "Владельца сообщества может исключить только владелец." }, 403);
       }
       try {
+        const mediaRows = await env.DB.prepare("SELECT id FROM media_files WHERE uploader_id = ?").bind(targetId).all();
+        const mediaIds = (mediaRows.results || []).map(row => row.id);
         await env.DB.batch([
-          env.DB.prepare(
-            "UPDATE community_posts SET likes_count = MAX(0, likes_count - (SELECT COUNT(*) FROM post_likes WHERE post_id = community_posts.id AND member_id = ?)) WHERE id IN (SELECT post_id FROM post_likes WHERE member_id = ?)"
-          ).bind(targetId, targetId),
+          env.DB.prepare("UPDATE community_posts SET likes_count = MAX(0, likes_count - (SELECT COUNT(*) FROM post_likes WHERE post_id = community_posts.id AND member_id = ?)) WHERE id IN (SELECT post_id FROM post_likes WHERE member_id = ?)").bind(targetId, targetId),
           env.DB.prepare("DELETE FROM post_likes WHERE member_id = ?").bind(targetId),
+          env.DB.prepare("UPDATE post_comments SET likes_count = MAX(0, likes_count - (SELECT COUNT(*) FROM comment_likes WHERE comment_id = post_comments.id AND member_id = ?)) WHERE id IN (SELECT comment_id FROM comment_likes WHERE member_id = ?)").bind(targetId, targetId),
+          env.DB.prepare("DELETE FROM comment_likes WHERE member_id = ?").bind(targetId),
+          env.DB.prepare("UPDATE comment_replies SET likes_count = MAX(0, likes_count - (SELECT COUNT(*) FROM reply_likes WHERE reply_id = comment_replies.id AND member_id = ?)) WHERE id IN (SELECT reply_id FROM reply_likes WHERE member_id = ?)").bind(targetId, targetId),
+          env.DB.prepare("DELETE FROM reply_likes WHERE member_id = ?").bind(targetId),
           env.DB.prepare("DELETE FROM member_sessions WHERE member_id = ?").bind(targetId),
           env.DB.prepare("DELETE FROM admin_sessions WHERE member_id = ?").bind(targetId),
           env.DB.prepare("DELETE FROM members WHERE id = ?").bind(targetId)
         ]);
+        await deleteMediaIds(env, mediaIds);
         return json({ success: true, removed: true, memberId: targetId, name: target.name });
       } catch {
         return json({ error: "Не удалось исключить участника." }, 500);
@@ -390,6 +580,53 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/media/upload") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные файла." }, 400); }
+      const member = await getRequestMember(env, request);
+      if (!member) return json({ error: "Чтобы прикреплять файлы, сначала вступи в сообщество." }, 401);
+      try {
+        const media = await insertMediaFile(env, member.id, payload);
+        return json({ success: true, media }, 201);
+      } catch (error) {
+        return json({ error: error.message || "Не удалось сохранить файл." }, 400);
+      }
+    }
+
+    if (url.pathname.startsWith("/api/media/")) {
+      if (request.method !== "GET") return json({ error: "Метод не поддерживается." }, 405);
+      const mediaId = url.pathname.slice("/api/media/".length);
+      if (!mediaId || mediaId.length > 100) return json({ error: "Файл не найден." }, 404);
+      try {
+        const metadata = await env.DB.prepare(
+          "SELECT mf.id, mf.file_name, mf.mime_type FROM media_files mf WHERE mf.id = ? AND (EXISTS (SELECT 1 FROM post_attachments pa WHERE pa.media_id = mf.id) OR EXISTS (SELECT 1 FROM comment_attachments ca WHERE ca.media_id = mf.id))"
+        ).bind(mediaId).first();
+        if (!metadata) return json({ error: "Файл не найден." }, 404);
+        const chunks = await env.DB.prepare(
+          "SELECT data FROM media_file_chunks WHERE media_id = ? ORDER BY chunk_index ASC"
+        ).bind(mediaId).all();
+        const encoded = (chunks.results || []).map(row => row.data).join("");
+        if (!encoded) return json({ error: "Содержимое файла не найдено." }, 404);
+        const binary = atob(encoded);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        const safeName = encodeURIComponent(metadata.file_name).replace(/['()]/g, escape);
+        return new Response(bytes, {
+          headers: {
+            "Content-Type": metadata.mime_type,
+            "Content-Length": String(bytes.length),
+            "Content-Disposition": "inline; filename*=UTF-8''" + safeName,
+            "Cache-Control": "public, max-age=31536000, immutable",
+            "X-Content-Type-Options": "nosniff"
+          }
+        });
+      } catch {
+        return json({ error: "Не удалось загрузить файл." }, 500);
+      }
+    }
+
     if (url.pathname === "/api/posts") {
       if (request.method !== "GET") return json({ error: "Метод не поддерживается." }, 405);
       try {
@@ -413,6 +650,9 @@ export default {
       if (!message || message.length > 5000) return json({ error: "Текст публикации должен содержать от 1 до 5000 символов." }, 400);
       const id = crypto.randomUUID();
       const createdAt = new Date().toISOString();
+      let mediaIds = [];
+      try { mediaIds = await validateOwnedMedia(env, payload?.mediaIds || [], admin.id); }
+      catch (error) { return json({ error: error.message }, 400); }
       try {
         await env.DB.batch([
           env.DB.prepare(
@@ -420,6 +660,7 @@ export default {
           ).bind(id, admin.id, admin.name, kind, message, createdAt),
           env.DB.prepare("UPDATE site_counters SET value = value + 1 WHERE key = ?").bind(kind)
         ]);
+        await addPostAttachments(env, id, mediaIds);
         return json({
           success: true,
           post: {
@@ -430,6 +671,7 @@ export default {
             createdAt,
             likesCount: 0,
             likedByMe: false,
+            attachments: [],
             comments: []
           },
           stats: await getStats(env)
@@ -452,15 +694,102 @@ export default {
       if (!body || body.length > 500) return json({ error: "Комментарий должен содержать от 1 до 500 символов." }, 400);
       const post = await env.DB.prepare("SELECT id FROM community_posts WHERE id = ?").bind(postId).first();
       if (!post) return json({ error: "Эта запись уже удалена." }, 404);
+      let mediaIds = [];
+      try { mediaIds = await validateOwnedMedia(env, payload?.mediaIds || [], member.id); }
+      catch (error) { return json({ error: error.message }, 400); }
       const id = crypto.randomUUID();
       const createdAt = new Date().toISOString();
       try {
         await env.DB.prepare(
           "INSERT INTO post_comments (id, post_id, author_id, author_name, body, created_at) VALUES (?, ?, ?, ?, ?, ?)"
         ).bind(id, postId, member.id, member.name, body, createdAt).run();
-        return json({ success: true, comment: { id, authorName: member.name, body, createdAt } }, 201);
+        await addCommentAttachments(env, id, mediaIds);
+        return json({ success: true, comment: { id, authorName: member.name, body, createdAt, attachments: [], replies: [] } }, 201);
       } catch {
         return json({ error: "Не удалось сохранить комментарий." }, 500);
+      }
+    }
+
+    if (url.pathname === "/api/posts/comment/reply") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные ответа." }, 400); }
+      const member = await getRequestMember(env, request, payload?.token);
+      if (!member) return json({ error: "Чтобы отвечать, сначала вступи в сообщество." }, 401);
+      const commentId = typeof payload?.commentId === "string" ? payload.commentId : "";
+      const body = typeof payload?.body === "string" ? payload.body.trim() : "";
+      if (!commentId || commentId.length > 100) return json({ error: "Комментарий не найден." }, 400);
+      if (!body || body.length > 500) return json({ error: "Ответ должен содержать от 1 до 500 символов." }, 400);
+      const comment = await env.DB.prepare("SELECT id FROM post_comments WHERE id = ?").bind(commentId).first();
+      if (!comment) return json({ error: "Комментарий уже удалён." }, 404);
+      const id = crypto.randomUUID();
+      const createdAt = new Date().toISOString();
+      try {
+        await env.DB.prepare(
+          "INSERT INTO comment_replies (id, comment_id, author_id, author_name, body, created_at, likes_count) VALUES (?, ?, ?, ?, ?, ?, 0)"
+        ).bind(id, commentId, member.id, member.name, body, createdAt).run();
+        return json({ success: true, reply: { id, commentId, authorName: member.name, body, createdAt, likesCount: 0, likedByMe: false } }, 201);
+      } catch {
+        return json({ error: "Не удалось сохранить ответ." }, 500);
+      }
+    }
+
+    if (url.pathname === "/api/posts/comment/like") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные лайка." }, 400); }
+      const member = await getRequestMember(env, request, payload?.token);
+      if (!member) return json({ error: "Чтобы ставить лайки, сначала вступи в сообщество." }, 401);
+      const commentId = typeof payload?.commentId === "string" ? payload.commentId : "";
+      const comment = await env.DB.prepare("SELECT id FROM post_comments WHERE id = ?").bind(commentId).first();
+      if (!comment) return json({ error: "Комментарий уже удалён." }, 404);
+      try {
+        const existing = await env.DB.prepare("SELECT comment_id FROM comment_likes WHERE comment_id = ? AND member_id = ?").bind(commentId, member.id).first();
+        let liked;
+        if (existing) {
+          const removed = await env.DB.prepare("DELETE FROM comment_likes WHERE comment_id = ? AND member_id = ?").bind(commentId, member.id).run();
+          if (removed.meta?.changes) await env.DB.prepare("UPDATE post_comments SET likes_count = MAX(0, likes_count - 1) WHERE id = ?").bind(commentId).run();
+          liked = false;
+        } else {
+          const inserted = await env.DB.prepare("INSERT OR IGNORE INTO comment_likes (comment_id, member_id, created_at) VALUES (?, ?, ?)").bind(commentId, member.id, new Date().toISOString()).run();
+          if (inserted.meta?.changes) await env.DB.prepare("UPDATE post_comments SET likes_count = likes_count + 1 WHERE id = ?").bind(commentId).run();
+          liked = true;
+        }
+        const updated = await env.DB.prepare("SELECT likes_count FROM post_comments WHERE id = ?").bind(commentId).first();
+        return json({ success: true, liked, likesCount: Number(updated?.likes_count || 0) });
+      } catch {
+        return json({ error: "Не удалось сохранить лайк." }, 500);
+      }
+    }
+
+    if (url.pathname === "/api/posts/reply/like") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные лайка." }, 400); }
+      const member = await getRequestMember(env, request, payload?.token);
+      if (!member) return json({ error: "Чтобы ставить лайки, сначала вступи в сообщество." }, 401);
+      const replyId = typeof payload?.replyId === "string" ? payload.replyId : "";
+      const reply = await env.DB.prepare("SELECT id FROM comment_replies WHERE id = ?").bind(replyId).first();
+      if (!reply) return json({ error: "Ответ уже удалён." }, 404);
+      try {
+        const existing = await env.DB.prepare("SELECT reply_id FROM reply_likes WHERE reply_id = ? AND member_id = ?").bind(replyId, member.id).first();
+        let liked;
+        if (existing) {
+          const removed = await env.DB.prepare("DELETE FROM reply_likes WHERE reply_id = ? AND member_id = ?").bind(replyId, member.id).run();
+          if (removed.meta?.changes) await env.DB.prepare("UPDATE comment_replies SET likes_count = MAX(0, likes_count - 1) WHERE id = ?").bind(replyId).run();
+          liked = false;
+        } else {
+          const inserted = await env.DB.prepare("INSERT OR IGNORE INTO reply_likes (reply_id, member_id, created_at) VALUES (?, ?, ?)").bind(replyId, member.id, new Date().toISOString()).run();
+          if (inserted.meta?.changes) await env.DB.prepare("UPDATE comment_replies SET likes_count = likes_count + 1 WHERE id = ?").bind(replyId).run();
+          liked = true;
+        }
+        const updated = await env.DB.prepare("SELECT likes_count FROM comment_replies WHERE id = ?").bind(replyId).first();
+        return json({ success: true, liked, likesCount: Number(updated?.likes_count || 0) });
+      } catch {
+        return json({ error: "Не удалось сохранить лайк." }, 500);
       }
     }
 
@@ -514,12 +843,21 @@ export default {
       const post = await env.DB.prepare("SELECT kind FROM community_posts WHERE id = ?").bind(postId).first();
       if (!post) return json({ error: "Эта запись уже удалена." }, 404);
       try {
+        const postFiles = await env.DB.prepare("SELECT media_id FROM post_attachments WHERE post_id = ?").bind(postId).all();
+        const commentFiles = await env.DB.prepare("SELECT media_id FROM comment_attachments WHERE comment_id IN (SELECT id FROM post_comments WHERE post_id = ?)").bind(postId).all();
+        const mediaIds = [...(postFiles.results || []), ...(commentFiles.results || [])].map(row => row.media_id);
         await env.DB.batch([
+          env.DB.prepare("DELETE FROM reply_likes WHERE reply_id IN (SELECT id FROM comment_replies WHERE comment_id IN (SELECT id FROM post_comments WHERE post_id = ?))").bind(postId),
+          env.DB.prepare("DELETE FROM comment_replies WHERE comment_id IN (SELECT id FROM post_comments WHERE post_id = ?)").bind(postId),
+          env.DB.prepare("DELETE FROM comment_likes WHERE comment_id IN (SELECT id FROM post_comments WHERE post_id = ?)").bind(postId),
+          env.DB.prepare("DELETE FROM comment_attachments WHERE comment_id IN (SELECT id FROM post_comments WHERE post_id = ?)").bind(postId),
+          env.DB.prepare("DELETE FROM post_attachments WHERE post_id = ?").bind(postId),
           env.DB.prepare("DELETE FROM post_comments WHERE post_id = ?").bind(postId),
           env.DB.prepare("DELETE FROM post_likes WHERE post_id = ?").bind(postId),
           env.DB.prepare("DELETE FROM community_posts WHERE id = ?").bind(postId),
           env.DB.prepare("UPDATE site_counters SET value = MAX(0, value - 1) WHERE key = ?").bind(post.kind)
         ]);
+        await deleteMediaIds(env, mediaIds);
         return json({ success: true, deleted: true });
       } catch {
         return json({ error: "Не удалось удалить запись." }, 500);
@@ -536,8 +874,17 @@ export default {
       const commentId = typeof payload?.commentId === "string" ? payload.commentId : "";
       if (!commentId || commentId.length > 100) return json({ error: "Комментарий не найден." }, 400);
       try {
-        const result = await env.DB.prepare("DELETE FROM post_comments WHERE id = ?").bind(commentId).run();
-        if (!result.meta?.changes) return json({ error: "Комментарий уже удалён." }, 404);
+        const fileRows = await env.DB.prepare("SELECT media_id FROM comment_attachments WHERE comment_id = ?").bind(commentId).all();
+        const replyRows = await env.DB.prepare("SELECT id FROM comment_replies WHERE comment_id = ?").bind(commentId).all();
+        await env.DB.batch([
+          env.DB.prepare("DELETE FROM reply_likes WHERE reply_id IN (SELECT id FROM comment_replies WHERE comment_id = ?)").bind(commentId),
+          env.DB.prepare("DELETE FROM comment_replies WHERE comment_id = ?").bind(commentId),
+          env.DB.prepare("DELETE FROM comment_likes WHERE comment_id = ?").bind(commentId),
+          env.DB.prepare("DELETE FROM comment_attachments WHERE comment_id = ?").bind(commentId),
+          env.DB.prepare("DELETE FROM post_comments WHERE id = ?").bind(commentId)
+        ]);
+        const mediaIds = (fileRows.results || []).map(row => row.media_id);
+        await deleteMediaIds(env, mediaIds);
         return json({ success: true, deleted: true });
       } catch {
         return json({ error: "Не удалось удалить комментарий." }, 500);
