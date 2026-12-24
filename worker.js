@@ -77,6 +77,24 @@ async function createAdminSession(env, memberId) {
   return adminToken;
 }
 
+async function createMemberSession(env, memberId) {
+  const memberToken = crypto.randomUUID() + crypto.randomUUID();
+  const tokenHash = await sha256Hex(memberToken);
+  const expiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+  await env.DB.prepare(
+    "INSERT INTO member_sessions (token_hash, member_id, expires_at) VALUES (?, ?, ?)"
+  ).bind(tokenHash, memberId, expiresAt).run();
+  return memberToken;
+}
+
+async function verifyMemberToken(env, token) {
+  if (typeof token !== "string" || token.length < 50 || token.length > 200) return null;
+  const tokenHash = await sha256Hex(token);
+  return await env.DB.prepare(
+    "SELECT m.id, m.name, m.role FROM member_sessions s JOIN members m ON m.id = s.member_id WHERE s.token_hash = ? AND s.expires_at > ? LIMIT 1"
+  ).bind(tokenHash, new Date().toISOString()).first();
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -168,17 +186,46 @@ export default {
         }
 
         const adminToken = role === "admin" ? await createAdminSession(env, id) : null;
+        const memberToken = await createMemberSession(env, id);
         const result = await getMembers(env);
         return json({
           success: true,
           member: { id, name, avatar, role, telegramUrl },
           adminToken,
+          memberToken,
           members: result.members,
           count: result.count
         }, 201);
       }
 
       return json({ error: "Метод не поддерживается." }, 405);
+    }
+
+    if (url.pathname === "/api/members/leave") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные для выхода." }, 400); }
+
+      const memberId = typeof payload?.id === "string" ? payload.id : "";
+      if (!memberId || memberId.length > 100) return json({ error: "Профиль не найден." }, 400);
+
+      let member = await verifyMemberToken(env, payload?.memberToken);
+      if (!member) member = await verifyAdminToken(env, payload?.adminToken);
+      if (!member || member.id !== memberId) {
+        return json({ error: "Не удалось подтвердить, что это твой профиль. Войди в аккаунт и попробуй снова." }, 403);
+      }
+
+      try {
+        await env.DB.batch([
+          env.DB.prepare("DELETE FROM member_sessions WHERE member_id = ?").bind(memberId),
+          env.DB.prepare("DELETE FROM admin_sessions WHERE member_id = ?").bind(memberId),
+          env.DB.prepare("DELETE FROM members WHERE id = ?").bind(memberId)
+        ]);
+        return json({ success: true, deleted: true });
+      } catch {
+        return json({ error: "Не удалось удалить профиль. Попробуй ещё раз." }, 500);
+      }
     }
 
     if (url.pathname === "/api/admin/login") {
@@ -207,10 +254,12 @@ export default {
       }
 
       const adminToken = await createAdminSession(env, member.id);
+      const memberToken = await createMemberSession(env, member.id);
       return json({
         success: true,
         member: { id: member.id, name: member.name, avatar: member.avatar, role: "admin", telegramUrl: member.telegram_url },
-        adminToken
+        adminToken,
+        memberToken
       });
     }
 
