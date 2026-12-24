@@ -175,6 +175,8 @@ body.dark .album-delete{background:#39272d;border-color:#65404a;color:#ffabb5}
 .post-type-badge{display:inline-block;margin-left:8px;padding:2px 6px;border-radius:3px;background:#e8eef5;color:#42648b;font-size:10px;font-weight:700}
 body.dark .member-telegram{color:#a9c7e5}body.dark .post-type-select{background:#1d2630;color:#e4ebf3;border-color:#4b5a69}
 body.dark .post-type-badge{background:#303d4b;color:#b9d1e8}
+.album-card-actions{display:flex;justify-content:flex-end;padding:0 10px 10px}
+.album-delete-folder{font-size:11px;padding:5px 8px}
 </style></head>
 <body>
 <div class="top"><div class="topin"><div class="vkmark">vk</div><input class="search" placeholder="Поиск по сайту"><div class="topright">сообщество друзей · 2017</div><button type="button" class="theme-toggle" id="themeToggle" aria-label="Переключить тему" title="Переключить тему">🌙 Тёмная тема</button></div></div>
@@ -721,6 +723,38 @@ function saveAlbumName(name){
  albumNamesMemory=names;
  try{localStorage.setItem('zb_album_names',JSON.stringify(names))}catch(e){}
 }
+async function deleteCommunityAlbum(name,button){
+ if(!currentMemberIsAdmin)return;
+ if(!window.confirm('Удалить альбом «'+name+'» вместе со всеми файлами и комментариями?'))return;
+ if(button){button.disabled=true;button.textContent='Удаляем…'}
+ try{
+  await openAlbumDb();
+  const all=await getAllMedia();
+  const itemsToDelete=all.filter(item=>item.album===name);
+  await new Promise((resolve,reject)=>{
+   const tx=albumDb.transaction(ALBUM_STORE,'readwrite');
+   const store=tx.objectStore(ALBUM_STORE);
+   itemsToDelete.forEach(item=>store.delete(item.id));
+   tx.oncomplete=()=>resolve(true);
+   tx.onerror=()=>reject(tx.error||new Error('Не удалось удалить файлы альбома'));
+   tx.onabort=()=>reject(tx.error||new Error('Удаление альбома отменено'));
+  });
+  const keepName=value=>value.toLocaleLowerCase('ru')!==name.toLocaleLowerCase('ru');
+  albumNamesMemory=albumNamesMemory.filter(keepName);
+  try{localStorage.setItem('zb_album_names',JSON.stringify(readSavedAlbumNames().filter(keepName)))}catch(e){}
+  if(openedAlbum.toLocaleLowerCase('ru')===name.toLocaleLowerCase('ru')){
+   openedAlbum='';
+   $('#albumView').hidden=true;
+   $('#albumList').hidden=false;
+  }
+  const remaining=await getAllMedia();
+  renderAlbumCards(remaining);
+  renderRecentAlbumPosts(remaining);
+ }catch(error){
+  if(button){button.disabled=false;button.textContent='🗑 Удалить альбом'}
+  alert('Не удалось удалить альбом: '+(error?.message||error));
+ }
+}
 function renderAlbumCards(items){
  const grid=$('#albumGrid');grid.textContent='';const names=getAlbumNames(items);
  if(!names.length){const empty=document.createElement('div');empty.className='album-empty';empty.textContent='Пока альбомов нет. Создайте первый и загрузите туда фото, видео или музыку.';grid.append(empty);return}
@@ -730,7 +764,13 @@ function renderAlbumCards(items){
   else if(first && first.type) cover.textContent=first.type.startsWith('audio/')?'🎵':first.type.startsWith('video/')?'🎞️':'📁';
   else cover.textContent='📁';
   const info=document.createElement('div');info.className='album-card-info';const title=document.createElement('b');title.textContent=name;const sub=document.createElement('small');sub.textContent=group.length+' '+(group.length===1?'файл':group.length<5?'файла':'файлов');info.append(title,sub);card.append(cover,info);
-  card.onclick=()=>openAlbum(name);card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openAlbum(name)}};grid.append(card)
+  if(currentMemberIsAdmin){
+   const actions=document.createElement('div');actions.className='album-card-actions';
+   const remove=document.createElement('button');remove.type='button';remove.className='album-delete album-delete-folder';remove.textContent='🗑 Удалить альбом';
+   remove.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();deleteCommunityAlbum(name,remove)});
+   card.append(actions);actions.append(remove);
+  }
+  card.onclick=()=>openAlbum(name);card.onkeydown=e=>{if(e.target!==card)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();openAlbum(name)}};grid.append(card)
  });
 }
 function makeAlbumAuthorLine(author,extraClass='album-author-line'){
