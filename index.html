@@ -544,6 +544,7 @@ function createCommentForm(){
  form.append(name,input,btn);return form;
 }
 function addComment(post,input){
+ if(!currentMemberIsAdmin)return;
  const value=input.value.trim();if(!value)return;
  const comments=post.querySelector('.comments'),form=comments.querySelector('.comment-form');
  const authorName=form.querySelector('.comment-author-input').value.trim()||'Гость_Братвы';
@@ -569,7 +570,7 @@ document.addEventListener('click',e=>{
  if(send){const post=send.closest('.post');addComment(post,send.parentElement.querySelector('input'))}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.comment-form input')){e.preventDefault();const post=e.target.closest('.post');addComment(post,e.target)}});
-$('#publish').onclick=()=>{let a=$('#author').value.trim()||'Новый участник',m=$('#message').value.trim();if(!m){alert('Напиши хоть пару слов. Стена пока не телепатическая.');return}$('#posts').prepend(makePost(a,m));count++;$('#entries').textContent=86+count;$('#modal').classList.remove('open');$('#message').value=''};
+$('#publish').onclick=()=>{if(!currentMemberIsAdmin)return;let a=$('#author').value.trim()||'Новый участник',m=$('#message').value.trim();if(!m){alert('Напиши хоть пару слов. Стена пока не телепатическая.');return}$('#posts').prepend(makePost(a,m));count++;$('#entries').textContent=86+count;$('#modal').classList.remove('open');$('#message').value=''};
 
 // Community albums: media blobs and interactions are stored in IndexedDB on this browser/device.
 const ALBUM_DB='zapoynaya_bratva_media', ALBUM_STORE='items';
@@ -601,6 +602,7 @@ function albumTx(mode,fn){
 }
 function getAllMedia(){return new Promise((resolve,reject)=>{const req=albumDb.transaction(ALBUM_STORE,'readonly').objectStore(ALBUM_STORE).getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error)})}
 function deleteAlbumMedia(id){
+ if(!currentMemberIsAdmin)return Promise.reject(new Error('Удалять файлы могут только администраторы.'));
  return new Promise(async(resolve,reject)=>{
   try{
    await openAlbumDb();
@@ -676,7 +678,7 @@ function renderAlbumItems(items){
   const comments=document.createElement('div');comments.className='album-comments';comments.hidden=true;
   (item.comments||[]).forEach((c,index)=>{const row=document.createElement('div');row.className='album-comment';const b=document.createElement('b');decorateCommentAuthor(b,c.author);const t=document.createElement('span');t.textContent=c.body;row.append(b,t);if(currentMemberIsAdmin){const remove=document.createElement('button');remove.type='button';remove.className='delete-control';remove.textContent='🗑 Удалить';remove.onclick=async()=>{if(!currentMemberIsAdmin)return;item.comments.splice(index,1);await albumTx('readwrite',s=>s.put(item));renderAlbumItems((await getAllMedia()).filter(x=>x.album===openedAlbum))};row.append(remove)}comments.append(row)});
   const form=document.createElement('div');form.className='album-comment-form';const nameInput=document.createElement('input');nameInput.maxLength=48;nameInput.placeholder='Имя отправителя';const input=document.createElement('input');input.maxLength=180;input.placeholder='Написать комментарий';const send=document.createElement('button');send.textContent='Ответить';
-  const submit=async()=>{const val=input.value.trim();if(!val)return;const author=nameInput.value.trim()||'Гость_Братвы';makeAlbumComment(item,author,val);await albumTx('readwrite',s=>s.put(item));renderAlbumItems((await getAllMedia()).filter(x=>x.album===openedAlbum))};
+  const submit=async()=>{if(!currentMemberIsAdmin)return;const val=input.value.trim();if(!val)return;const author=nameInput.value.trim()||'Гость_Братвы';makeAlbumComment(item,author,val);await albumTx('readwrite',s=>s.put(item));renderAlbumItems((await getAllMedia()).filter(x=>x.album===openedAlbum))};
   send.onclick=submit;input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit()}};form.append(nameInput,input,send);comments.append(form);
   commentBtn.onclick=()=>{comments.hidden=!comments.hidden;if(!comments.hidden)input.focus()};
   body.append(sender,caption,actions,comments);card.append(media,body);root.append(card)
@@ -732,7 +734,7 @@ function renderRecentAlbumPosts(items){
   const comments=document.createElement('div');comments.className='comments';comments.hidden=true;
   (item.comments||[]).forEach((c,index)=>{const row=document.createElement('div');row.className='comment';const b=document.createElement('b');decorateCommentAuthor(b,c.author);const t=document.createElement('span');t.textContent=c.body;row.append(b,t);if(currentMemberIsAdmin){const remove=document.createElement('button');remove.type='button';remove.className='delete-control';remove.textContent='🗑 Удалить';remove.onclick=async()=>{if(!currentMemberIsAdmin)return;item.comments.splice(index,1);await albumTx('readwrite',s=>s.put(item));renderRecentAlbumPosts(await getAllMedia())};row.append(remove)}comments.append(row)});
   const form=document.createElement('div');form.className='comment-form';const nameInput=document.createElement('input');nameInput.className='comment-author-input';nameInput.maxLength=48;nameInput.placeholder='Имя отправителя';const input=document.createElement('input');input.className='comment-text-input';input.maxLength=180;input.placeholder='Написать комментарий...';const send=document.createElement('button');send.type='button';send.textContent='Ответить';
-  const submit=async()=>{const value=input.value.trim();if(!value)return;const author=nameInput.value.trim()||'Гость_Братвы';item.comments=item.comments||[];item.comments.push({author,body:value,at:Date.now()});try{await albumTx('readwrite',s=>s.put(item));input.value='';comments.querySelectorAll('.comment').forEach(x=>x.remove());item.comments.forEach(c=>{const row=document.createElement('div');row.className='comment';const b=document.createElement('b');b.textContent=c.author;const t=document.createElement('span');t.textContent=c.body;row.append(b,t);comments.insertBefore(row,form)});toggle.textContent='💬 '+item.comments.length+' комментариев'}catch(err){alert('Не удалось сохранить комментарий: '+(err?.message||err))}};
+  const submit=async()=>{if(!currentMemberIsAdmin)return;const value=input.value.trim();if(!value)return;const author=nameInput.value.trim()||'Гость_Братвы';item.comments=item.comments||[];item.comments.push({author,body:value,at:Date.now()});try{await albumTx('readwrite',s=>s.put(item));input.value='';comments.querySelectorAll('.comment').forEach(x=>x.remove());item.comments.forEach(c=>{const row=document.createElement('div');row.className='comment';const b=document.createElement('b');b.textContent=c.author;const t=document.createElement('span');t.textContent=c.body;row.append(b,t);comments.insertBefore(row,form)});toggle.textContent='💬 '+item.comments.length+' комментариев'}catch(err){alert('Не удалось сохранить комментарий: '+(err?.message||err))}};
   send.onclick=submit;input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit()}};form.append(nameInput,input,send);comments.append(form);
   toggle.onclick=()=>{comments.hidden=!comments.hidden;if(!comments.hidden)input.focus()};
   foot.append(like,toggle);post.append(foot,comments);
@@ -759,6 +761,7 @@ async function openAlbum(name){
  catch(err){renderAlbumItems([])}
 }
 function createCommunityAlbum(){
+ if(!currentMemberIsAdmin)return;
  const input=$('#albumName');
  const name=(input.value||'').trim();
  if(!name){alert('Сначала введи название альбома.');input.focus();return}
@@ -777,6 +780,7 @@ $('#createAlbum').onclick=createCommunityAlbum;
 $('#albumName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();createCommunityAlbum()}});
 $('#backAlbums').onclick=async()=>{$('#albumView').hidden=true;$('#albumList').hidden=false;await refreshAlbumList()};
 $('#uploadMedia').addEventListener('click',async()=>{
+ if(!currentMemberIsAdmin)return;
  const picker=$('#mediaFiles'), status=$('#uploadStatus'), button=$('#uploadMedia');
  const files=Array.from(picker.files||[]);
  const say=message=>{if(status)status.textContent=message};
