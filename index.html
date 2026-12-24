@@ -304,7 +304,21 @@ body.dark .admin-profile-edit{background:#252f3b;border-color:#394655}
 body.dark .admin-profile-edit textarea,body.dark .admin-profile-edit input{background:#1a222c;color:#e4ebf3;border-color:#4b5a69}
 body.dark .admin-profile-remove-link{background:#354252;color:#d2deea}
 body.dark .admin-profile-status{color:#9ba9b8}
-</style></head>
+.avatar-crop-editor{margin-top:12px;padding:12px;border:1px solid #dfe6ed;border-radius:6px;background:#f8fafc}
+.avatar-crop-title{font-size:13px;font-weight:700;color:#496b8e;margin-bottom:4px}
+.avatar-crop-hint{font-size:11px;line-height:1.45;color:#8794a2;margin-bottom:10px}
+.avatar-crop-canvas{display:block;width:220px;height:220px;max-width:70vw;margin:0 auto 12px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #cbd6e0;cursor:grab;touch-action:none;background:#202833}
+.avatar-crop-canvas:active{cursor:grabbing}
+.avatar-crop-zoom{display:flex;align-items:center;gap:12px;margin:6px 0 12px;color:#667789;font-size:11px}
+.avatar-crop-zoom span{flex:none}
+.avatar-crop-zoom input{flex:1;min-width:0;accent-color:#668caf}
+.avatar-crop-actions{display:flex;gap:7px;flex-wrap:wrap}
+.avatar-crop-actions button{font-size:11px;padding:7px 9px}
+.avatar-crop-message{min-height:15px;margin-top:8px;color:#a35b62;font-size:11px}
+body.dark .avatar-crop-editor{background:#1d2630;border-color:#435264}
+body.dark .avatar-crop-title{color:#c3d8ed}
+body.dark .avatar-crop-hint,body.dark .avatar-crop-zoom{color:#9ba9b8}
+body.dark .avatar-crop-canvas{border-color:#344457;box-shadow:0 0 0 1px #52647a}</style></head>
 <body>
 <div class="top"><div class="topin"><div class="vkmark">vk</div><input class="search" placeholder="Поиск по сайту"><div class="topright">сообщество друзей · 2017</div><button type="button" class="theme-toggle" id="themeToggle" aria-label="Переключить тему" title="Переключить тему">🌙 Тёмная тема</button></div></div>
 <div class="wrap">
@@ -541,6 +555,55 @@ function applyAuthorIdentity(top,author){
 function closeAdminProfile(){
  const modal=$('#adminProfileModal');if(modal)modal.hidden=true;
 }
+async function showAvatarCropEditor(file,host,onSave,onCancel){
+ if(!file)return;
+ if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw new Error('Выбери изображение JPG, PNG или WebP.');
+ if(file.size>10*1024*1024)throw new Error('Исходное изображение больше 10 МБ.');
+ let bitmap;try{bitmap=await createImageBitmap(file)}catch(e){throw new Error('Не удалось прочитать изображение. Попробуй другой файл.')}
+ const editor=document.createElement('div');editor.className='avatar-crop-editor';
+ const title=document.createElement('div');title.className='avatar-crop-title';title.textContent='Настрой аватар';
+ const hint=document.createElement('div');hint.className='avatar-crop-hint';hint.textContent='Перетаскивай фото внутри круга. Ползунком можно приблизить или отдалить.';
+ const canvas=document.createElement('canvas');canvas.className='avatar-crop-canvas';canvas.width=240;canvas.height=240;canvas.setAttribute('aria-label','Предпросмотр кадрирования аватара');
+ const ctx=canvas.getContext('2d');if(!ctx){bitmap.close?.();throw new Error('Не удалось открыть редактор изображения.')}
+ const zoomRow=document.createElement('label');zoomRow.className='avatar-crop-zoom';
+ const zoomText=document.createElement('span');zoomText.textContent='Масштаб';
+ const zoom=document.createElement('input');zoom.type='range';zoom.min='1';zoom.max='3';zoom.step='0.01';zoom.value='1';
+ zoomRow.append(zoomText,zoom);
+ const controls=document.createElement('div');controls.className='avatar-crop-actions';
+ const save=document.createElement('button');save.type='button';save.className='admin-profile-save';save.textContent='Применить кадр';
+ const reset=document.createElement('button');reset.type='button';reset.className='admin-profile-remove-link';reset.textContent='По центру';
+ const cancel=document.createElement('button');cancel.type='button';cancel.className='admin-profile-remove-link';cancel.textContent='Отмена';
+ controls.append(save,reset,cancel);
+ const message=document.createElement('div');message.className='avatar-crop-message';message.setAttribute('role','status');
+ editor.append(title,hint,canvas,zoomRow,controls,message);
+ const previous=host.querySelector('.avatar-crop-editor');if(previous)previous.remove();
+ host.append(editor);
+ const size=240,baseScale=Math.max(size/bitmap.width,size/bitmap.height);let scale=baseScale,x=(size-bitmap.width*scale)/2,y=(size-bitmap.height*scale)/2,drag=null,closed=false;
+ const clamp=()=>{const width=bitmap.width*scale,height=bitmap.height*scale;x=Math.min(0,Math.max(size-width,x));y=Math.min(0,Math.max(size-height,y))};
+ const draw=()=>{ctx.clearRect(0,0,size,size);ctx.fillStyle='#202833';ctx.fillRect(0,0,size,size);ctx.drawImage(bitmap,x,y,bitmap.width*scale,bitmap.height*scale)};
+ const close=()=>{if(closed)return;closed=true;bitmap.close?.();editor.remove()};
+ canvas.addEventListener('pointerdown',event=>{drag={id:event.pointerId,x:event.clientX,y:event.clientY,originX:x,originY:y};canvas.setPointerCapture?.(event.pointerId)});
+ canvas.addEventListener('pointermove',event=>{if(!drag||drag.id!==event.pointerId)return;const rect=canvas.getBoundingClientRect();x=drag.originX+(event.clientX-drag.x)*size/Math.max(1,rect.width);y=drag.originY+(event.clientY-drag.y)*size/Math.max(1,rect.height);clamp();draw()});
+ const endDrag=event=>{if(drag&&drag.id===event.pointerId)drag=null};canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);
+ zoom.addEventListener('input',()=>{const oldScale=scale,oldCenterX=(size/2-x)/oldScale,oldCenterY=(size/2-y)/oldScale;scale=baseScale*Number(zoom.value);x=size/2-oldCenterX*scale;y=size/2-oldCenterY*scale;clamp();draw()});
+ reset.addEventListener('click',()=>{zoom.value='1';scale=baseScale;x=(size-bitmap.width*scale)/2;y=(size-bitmap.height*scale)/2;draw()});
+ cancel.addEventListener('click',()=>{close();onCancel?.()});
+ save.addEventListener('click',async()=>{
+  save.disabled=true;reset.disabled=true;cancel.disabled=true;save.textContent='Обрабатываем…';message.textContent='Подготавливаем изображение…';
+  try{
+   let blob=null;
+   for(const quality of [0.82,0.72,0.62,0.52,0.42]){
+    blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('Не удалось обрезать изображение.')),'image/jpeg',quality));
+    if(blob.size<=85000)break;
+   }
+   if(!blob||blob.size>90000)throw new Error('Изображение не удалось сжать до нужного размера. Выбери другое фото.');
+   const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('Не удалось подготовить аватар.'));reader.readAsDataURL(blob)});
+   const success=await onSave(dataUrl);if(success!==false){close();return}
+   throw new Error('Не удалось сохранить аватар.');
+  }catch(error){message.textContent=error.message||'Ошибка обработки изображения.';save.disabled=false;reset.disabled=false;cancel.disabled=false;save.textContent='Применить кадр'}
+ });
+ draw();
+}
 function openAdminProfile(profile){
  if(!profile||!profile.id)return;
  const modal=$('#adminProfileModal'),root=$('#adminProfileContent');
@@ -578,21 +641,24 @@ function openAdminProfile(profile){
   avatarButton.addEventListener('click',()=>avatarPicker.click());
   avatarPicker.addEventListener('change',async()=>{
    const file=avatarPicker.files?.[0];if(!file)return;
-   avatarButton.disabled=true;avatarButton.textContent='Сохраняем…';
    try{
-    const avatar=await prepareMemberAvatar(file);
-    const response=await fetch('/api/members/avatar',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json',...profileAuthHeaders()},body:JSON.stringify({avatar})});
-    const result=await response.json();
-    if(response.status===401){clearLocalMembership();openJoinModal();throw new Error(result.error||'Сессия закончилась. Войди снова.')}
-    if(!response.ok)throw new Error(result.error||'Не удалось изменить аватар.');
-    await loadMembers();
-    await loadPosts();
-    const refreshed=adminProfiles[normalizedName(profile.name)]||profile;
-    openAdminProfile(refreshed);
-   }catch(error){
-    status.textContent=error.message||'Не удалось изменить аватар.';
-    avatarButton.disabled=false;avatarButton.textContent='Сменить аватар';
-   }finally{avatarPicker.value=''}
+    avatarButton.disabled=true;avatarButton.textContent='Выбрать другое фото';
+    await showAvatarCropEditor(file,avatarActions,async avatar=>{
+     avatarButton.textContent='Сохраняем…';
+     try{
+      const response=await fetch('/api/members/avatar',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json',...profileAuthHeaders()},body:JSON.stringify({avatar})});
+      const result=await response.json();
+      if(response.status===401){clearLocalMembership();openJoinModal();throw new Error(result.error||'Сессия закончилась. Войди снова.')}
+      if(!response.ok)throw new Error(result.error||'Не удалось изменить аватар.');
+      await loadMembers();await loadPosts();
+      const refreshed=adminProfiles[normalizedName(profile.name)]||profile;
+      avatarButton.disabled=false;avatarButton.textContent='Сменить аватар';
+      openAdminProfile(refreshed);
+      return true;
+     }catch(error){status.textContent=error.message||'Не удалось изменить аватар.';avatarButton.disabled=false;avatarButton.textContent='Сменить аватар';return false}
+    },()=>{avatarButton.disabled=false;avatarButton.textContent='Сменить аватар'});
+   }catch(error){status.textContent=error.message||'Не удалось открыть редактор аватара.';avatarButton.disabled=false;avatarButton.textContent='Сменить аватар'}
+   finally{avatarPicker.value=''}
   });
   avatarActions.append(avatarButton,avatarPicker);
   const avatarHint=document.createElement('div');avatarHint.className='admin-profile-status';avatarHint.textContent='JPG, PNG или WebP. Изображение будет автоматически уменьшено.';
