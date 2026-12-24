@@ -38,6 +38,24 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+    if (url.pathname === "/api/members/check") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные профиля." }, 400); }
+      const memberId = typeof payload?.id === "string" ? payload.id : "";
+      if (!memberId || memberId.length > 100) return json({ error: "Профиль не найден." }, 400);
+      try {
+        const member = await env.DB.prepare(
+          "SELECT id, name, role FROM members WHERE id = ? LIMIT 1"
+        ).bind(memberId).first();
+        if (!member) return json({ member: null }, 404);
+        return json({ member: { ...member, isAdmin: member.role === "admin" } });
+      } catch (error) {
+        return json({ error: "Не удалось проверить сохранённый профиль." }, 500);
+      }
+    }
+
     if (url.pathname === "/api/members") {
       if (request.method === "GET") {
         try {
