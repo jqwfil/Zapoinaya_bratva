@@ -95,6 +95,55 @@ async function verifyMemberToken(env, token) {
   ).bind(tokenHash, new Date().toISOString()).first();
 }
 
+async function getRequestMember(env, request, tokenOverride) {
+  const header = request.headers.get("Authorization") || "";
+  const token = tokenOverride || (header.startsWith("Bearer ") ? header.slice(7) : "");
+  return await verifyMemberToken(env, token) || await verifyAdminToken(env, token);
+}
+
+async function getWallPosts(env, memberId = null) {
+  const postsResult = await env.DB.prepare(
+    "SELECT id, author_name, kind, message, created_at, likes_count FROM community_posts ORDER BY created_at DESC LIMIT 100"
+  ).all();
+  const posts = postsResult.results || [];
+  if (!posts.length) return { posts: [] };
+
+  const ids = posts.map(post => post.id);
+  const placeholders = ids.map(() => "?").join(",");
+  const commentsResult = await env.DB.prepare(
+    "SELECT id, post_id, author_name, body, created_at FROM post_comments WHERE post_id IN (" + placeholders + ") ORDER BY created_at ASC LIMIT 1000"
+  ).bind(...ids).all();
+  const likedIds = new Set();
+  if (memberId) {
+    const likesResult = await env.DB.prepare(
+      "SELECT post_id FROM post_likes WHERE member_id = ? AND post_id IN (" + placeholders + ")"
+    ).bind(memberId, ...ids).all();
+    (likesResult.results || []).forEach(row => likedIds.add(row.post_id));
+  }
+  const commentsByPost = new Map();
+  (commentsResult.results || []).forEach(comment => {
+    if (!commentsByPost.has(comment.post_id)) commentsByPost.set(comment.post_id, []);
+    commentsByPost.get(comment.post_id).push({
+      id: comment.id,
+      authorName: comment.author_name,
+      body: comment.body,
+      createdAt: comment.created_at
+    });
+  });
+  return {
+    posts: posts.map(post => ({
+      id: post.id,
+      authorName: post.author_name,
+      kind: post.kind,
+      message: post.message,
+      createdAt: post.created_at,
+      likesCount: Number(post.likes_count || 0),
+      likedByMe: likedIds.has(post.id),
+      comments: commentsByPost.get(post.id) || []
+    }))
+  };
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -274,6 +323,158 @@ export default {
         return json({ isAdmin: true, member: { id: member.id, name: member.name } });
       } catch {
         return json({ error: "Не удалось проверить права администратора." }, 500);
+      }
+    }
+
+    if (url.pathname === "/api/posts") {
+      if (request.method !== "GET") return json({ error: "Метод не поддерживается." }, 405);
+      try {
+        const member = await getRequestMember(env, request);
+        return json(await getWallPosts(env, member?.id || null));
+      } catch {
+        return json({ error: "Не удалось загрузить записи сообщества." }, 500);
+      }
+    }
+
+    if (url.pathname === "/api/posts/create") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные публикации." }, 400); }
+      const admin = await verifyAdminToken(env, payload?.token);
+      if (!admin) return json({ error: "Публиковать могут только вошедшие администраторы." }, 403);
+      const kind = payload?.kind === "ideas" ? "ideas" : payload?.kind === "entries" ? "entries" : null;
+      const message = typeof payload?.message === "string" ? payload.message.trim() : "";
+      if (!kind) return json({ error: "Выбери тип публикации." }, 400);
+      if (!message || message.length > 5000) return json({ error: "Текст публикации должен содержать от 1 до 5000 символов." }, 400);
+      const id = crypto.randomUUID();
+      const createdAt = new Date().toISOString();
+      try {
+        await env.DB.batch([
+          env.DB.prepare(
+            "INSERT INTO community_posts (id, author_id, author_name, kind, message, created_at, likes_count) VALUES (?, ?, ?, ?, ?, ?, 0)"
+          ).bind(id, admin.id, admin.name, kind, message, createdAt),
+          env.DB.prepare("UPDATE site_counters SET value = value + 1 WHERE key = ?").bind(kind)
+        ]);
+        return json({
+          success: true,
+          post: {
+            id,
+            authorName: admin.name,
+            kind,
+            message,
+            createdAt,
+            likesCount: 0,
+            likedByMe: false,
+            comments: []
+          },
+          stats: await getStats(env)
+        }, 201);
+      } catch {
+        return json({ error: "Не удалось сохранить публикацию." }, 500);
+      }
+    }
+
+    if (url.pathname === "/api/posts/comment") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные комментария." }, 400); }
+      const member = await getRequestMember(env, request, payload?.token);
+      if (!member) return json({ error: "Чтобы комментировать, сначала вступи в сообщество." }, 401);
+      const postId = typeof payload?.postId === "string" ? payload.postId : "";
+      const body = typeof payload?.body === "string" ? payload.body.trim() : "";
+      if (!postId || postId.length > 100) return json({ error: "Запись не найдена." }, 400);
+      if (!body || body.length > 500) return json({ error: "Комментарий должен содержать от 1 до 500 символов." }, 400);
+      const post = await env.DB.prepare("SELECT id FROM community_posts WHERE id = ?").bind(postId).first();
+      if (!post) return json({ error: "Эта запись уже удалена." }, 404);
+      const id = crypto.randomUUID();
+      const createdAt = new Date().toISOString();
+      try {
+        await env.DB.prepare(
+          "INSERT INTO post_comments (id, post_id, author_id, author_name, body, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+        ).bind(id, postId, member.id, member.name, body, createdAt).run();
+        return json({ success: true, comment: { id, authorName: member.name, body, createdAt } }, 201);
+      } catch {
+        return json({ error: "Не удалось сохранить комментарий." }, 500);
+      }
+    }
+
+    if (url.pathname === "/api/posts/like") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные лайка." }, 400); }
+      const member = await getRequestMember(env, request, payload?.token);
+      if (!member) return json({ error: "Чтобы ставить лайки, сначала вступи в сообщество." }, 401);
+      const postId = typeof payload?.postId === "string" ? payload.postId : "";
+      if (!postId || postId.length > 100) return json({ error: "Запись не найдена." }, 400);
+      const post = await env.DB.prepare("SELECT id FROM community_posts WHERE id = ?").bind(postId).first();
+      if (!post) return json({ error: "Эта запись уже удалена." }, 404);
+      try {
+        const existing = await env.DB.prepare(
+          "SELECT post_id FROM post_likes WHERE post_id = ? AND member_id = ?"
+        ).bind(postId, member.id).first();
+        let liked;
+        if (existing) {
+          await env.DB.batch([
+            env.DB.prepare("DELETE FROM post_likes WHERE post_id = ? AND member_id = ?").bind(postId, member.id),
+            env.DB.prepare("UPDATE community_posts SET likes_count = MAX(0, likes_count - 1) WHERE id = ?").bind(postId)
+          ]);
+          liked = false;
+        } else {
+          await env.DB.batch([
+            env.DB.prepare("INSERT OR IGNORE INTO post_likes (post_id, member_id, created_at) VALUES (?, ?, ?)").bind(postId, member.id, new Date().toISOString()),
+            env.DB.prepare("UPDATE community_posts SET likes_count = likes_count + 1 WHERE id = ?").bind(postId)
+          ]);
+          liked = true;
+        }
+        const updated = await env.DB.prepare("SELECT likes_count FROM community_posts WHERE id = ?").bind(postId).first();
+        return json({ success: true, liked, likesCount: Number(updated?.likes_count || 0) });
+      } catch {
+        return json({ error: "Не удалось сохранить лайк." }, 500);
+      }
+    }
+
+    if (url.pathname === "/api/posts/delete") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные удаления." }, 400); }
+      const admin = await verifyAdminToken(env, payload?.token);
+      if (!admin) return json({ error: "Удалять записи могут только администраторы." }, 403);
+      const postId = typeof payload?.postId === "string" ? payload.postId : "";
+      if (!postId || postId.length > 100) return json({ error: "Запись не найдена." }, 400);
+      const post = await env.DB.prepare("SELECT kind FROM community_posts WHERE id = ?").bind(postId).first();
+      if (!post) return json({ error: "Эта запись уже удалена." }, 404);
+      try {
+        await env.DB.batch([
+          env.DB.prepare("DELETE FROM post_comments WHERE post_id = ?").bind(postId),
+          env.DB.prepare("DELETE FROM post_likes WHERE post_id = ?").bind(postId),
+          env.DB.prepare("DELETE FROM community_posts WHERE id = ?").bind(postId),
+          env.DB.prepare("UPDATE site_counters SET value = MAX(0, value - 1) WHERE key = ?").bind(post.kind)
+        ]);
+        return json({ success: true, deleted: true });
+      } catch {
+        return json({ error: "Не удалось удалить запись." }, 500);
+      }
+    }
+
+    if (url.pathname === "/api/posts/comment/delete") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные удаления комментария." }, 400); }
+      const admin = await verifyAdminToken(env, payload?.token);
+      if (!admin) return json({ error: "Удалять комментарии могут только администраторы." }, 403);
+      const commentId = typeof payload?.commentId === "string" ? payload.commentId : "";
+      if (!commentId || commentId.length > 100) return json({ error: "Комментарий не найден." }, 400);
+      try {
+        const result = await env.DB.prepare("DELETE FROM post_comments WHERE id = ?").bind(commentId).run();
+        if (!result.meta?.changes) return json({ error: "Комментарий уже удалён." }, 404);
+        return json({ success: true, deleted: true });
+      } catch {
+        return json({ error: "Не удалось удалить комментарий." }, 500);
       }
     }
 
