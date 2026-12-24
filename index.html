@@ -712,6 +712,19 @@ const $=s=>document.querySelector(s);let count=0;
   "Не всё потеряно. Иногда просто никто не знает, где искать."
  ];
  const storageKey='zb_quote_bag_v1';
+ const lockedQuoteText='Цитатник доступен только участникам сообщества. Вступи, чтобы получать цитаты.';
+ function refreshQuoteAccess(){
+  if(!hasActiveMembership()){
+   output.textContent=lockedQuoteText;
+   output.dataset.quoteGenerated='';
+   button.textContent='🔒 Вступить, чтобы читать цитаты';
+  }else if(!output.dataset.quoteGenerated){
+   output.textContent='Нажми на кнопку и получи мудрость от братвы.';
+   button.textContent='🍺 Выдать цитату';
+  }
+ }
+ window.refreshQuoteAccess=refreshQuoteAccess;
+ refreshQuoteAccess();
  const shuffle=items=>{
   for(let i=items.length-1;i>0;i--){
    const j=Math.floor(Math.random()*(i+1));
@@ -725,9 +738,11 @@ const $=s=>document.querySelector(s);let count=0;
   if(Array.isArray(saved)&&saved.every(n=>Number.isInteger(n)&&n>=0&&n<quotes.length)&&new Set(saved).size===saved.length)bag=saved;
  }catch(e){}
  button.addEventListener('click',()=>{
+  if(!requireMembershipForInteraction()){refreshQuoteAccess();return}
   if(!bag.length)bag=shuffle(quotes.map((_,i)=>i));
   const index=bag.pop();
   output.textContent='«'+quotes[index]+'»';
+  output.dataset.quoteGenerated='true';
   button.textContent=bag.length?'🍺 Ещё цитату':'🔄 Новый круг цитат';
   try{localStorage.setItem(storageKey,JSON.stringify(bag))}catch(e){}
  });
@@ -787,7 +802,11 @@ function updatePostPhotoViewer(data){
  description.hidden=!String(data.message||'').trim();
  const comments=$('#postPhotoViewerComments');comments.textContent='';
  const commentRows=Array.isArray(data.comments)?data.comments:[];
- if(commentRows.length)commentRows.forEach(comment=>comments.append(createCommentNode(comment)));
+ if(!hasActiveMembership()){
+  const gate=document.createElement('div');gate.className='post-photo-empty';gate.textContent='Комментарии доступны только участникам сообщества.';
+  const join=document.createElement('button');join.type='button';join.className='btn';join.textContent='🔒 Вступить, чтобы читать';join.addEventListener('click',requireMembershipForInteraction);
+  comments.append(gate,join);
+ }else if(commentRows.length)commentRows.forEach(comment=>comments.append(createCommentNode(comment)));
  else{const empty=document.createElement('div');empty.className='post-photo-empty';empty.textContent='Пока нет комментариев. Будь первым.';comments.append(empty)}
  const likeSlot=$('#postPhotoViewerLike');likeSlot.textContent='';
  const like=makeLikeButton('like-btn',!!data.likedByMe,data.likesCount||0);
@@ -799,7 +818,7 @@ function updatePostPhotoViewer(data){
  const composer=$('#postPhotoViewerComposer');composer.textContent='';
  const form=document.createElement('div');form.className='comment-form photo-viewer-comment-form';
  const input=document.createElement('input');input.className='comment-text-input';input.type='text';input.maxLength=500;
- input.placeholder=hasActiveMembership()?'Написать комментарий...':'Вступи, чтобы комментировать';
+ input.placeholder=hasActiveMembership()?'Написать комментарий...':'Вступи, чтобы читать и комментировать';
  const send=document.createElement('button');send.type='button';send.className='comment-send';send.textContent='Отправить';
  form.append(input,send);composer.append(form);
 }
@@ -873,6 +892,7 @@ function clearLocalMembership(){
  currentMemberIsOwner=false;
  document.body.classList.remove('is-admin','is-owner','registration-required');
  refreshJoinButton();
+ if(window.refreshQuoteAccess)window.refreshQuoteAccess();
 }
 function requireMembershipForInteraction(){
  if(hasActiveMembership())return true;
@@ -1079,6 +1099,7 @@ function refreshJoinButton(){
   $('#join').title=saved?'Удалить свой аккаунт из сообщества ('+saved+')':'Вступить в сообщество';
   $('#join').classList.toggle('leave-group',!!saved);
  }
+ if(window.refreshQuoteAccess)window.refreshQuoteAccess();
 }
 async function leaveCommunity(){
  let id='',memberToken='',adminToken='';
@@ -1601,7 +1622,8 @@ function createPostCard(data){
  const foot=document.createElement('div');foot.className='postfoot';const like=makeLikeButton('like-btn',!!data.likedByMe,data.likesCount||0);
  const toggle=document.createElement('button');toggle.type='button';toggle.className='post-action comment-toggle';
  const commentsData=Array.isArray(data.comments)?data.comments:[];
- toggle.innerHTML='💬 <span>'+commentsData.length+' '+(commentsData.length===1?'комментарий':commentsData.length<5?'комментария':'комментариев')+'</span>';
+ const visibleCommentCount=Number(data.commentsCount??commentsData.length)||0;
+ toggle.innerHTML='💬 <span>'+visibleCommentCount+' '+(visibleCommentCount===1?'комментарий':visibleCommentCount<5?'комментария':'комментариев')+'</span>';
  const views=document.createElement('span');views.className='post-views';views.title='Просмотры';views.setAttribute('aria-label',(Number(data.viewsCount)||0)+' просмотров');
  views.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg><span class="post-views-count">'+(Number(data.viewsCount)||0).toLocaleString('ru-RU')+'</span>';
  foot.append(like,toggle,views);
@@ -1838,7 +1860,7 @@ document.addEventListener('click',e=>{
   if(node&&input){if(node.closest('.album-comment'))submitAlbumCommentReply(node,input,replySend);else submitCommentReply(node,input,replySend)}
   return;
  }
- const toggle=e.target.closest('.comment-toggle');if(toggle){const comments=toggle.closest('.post')?.querySelector('.comments');if(comments)comments.hidden=!comments.hidden;return}
+ const toggle=e.target.closest('.comment-toggle');if(toggle){if(!requireMembershipForInteraction())return;const comments=toggle.closest('.post')?.querySelector('.comments');if(comments)comments.hidden=!comments.hidden;return}
  const send=e.target.closest('.comment-send');
  if(send){if(!requireMembershipForInteraction())return;const post=send.closest('.post'),input=send.parentElement.querySelector('.comment-text-input');if(post&&input)addComment(post,input)}
 });
@@ -1987,7 +2009,7 @@ function makeAlbumCommentPanel(item){
  const renderRows=()=>{rows.textContent='';(item.comments||[]).forEach(comment=>rows.append(makeAlbumCommentRow(item,comment,async()=>{await refreshAlbumList();if(openedAlbum)await openAlbum(openedAlbum)})))};
  renderRows();
  const form=document.createElement('div');form.className='album-comment-form';
- const input=document.createElement('input');input.maxLength=180;input.placeholder='Написать комментарий';input.setAttribute('aria-label','Комментарий к файлу');
+ const input=document.createElement('input');input.maxLength=180;input.placeholder=hasActiveMembership()?'Написать комментарий':'Вступи, чтобы читать и комментировать';input.setAttribute('aria-label','Комментарий к файлу');
  const send=document.createElement('button');send.type='button';send.textContent='Ответить';
  const submit=async()=>{
   if(!requireMembershipForInteraction())return;
@@ -2064,9 +2086,9 @@ function renderAlbumItems(items){
   const actions=document.createElement('div');actions.className='album-item-actions';
   const like=document.createElement('button');like.type='button';like.className='album-like'+(item.liked?' liked':'');like.textContent=(item.liked?'♥ ':'♡ ')+(item.likes||0);
   like.onclick=async()=>{if(!requireMembershipForInteraction())return;like.disabled=true;try{const data=await albumPost('/api/albums/item/like',{itemId:item.id});item.liked=!!data.liked;item.likes=Number(data.likesCount||0);like.textContent=(item.liked?'♥ ':'♡ ')+item.likes;like.classList.toggle('liked',item.liked)}catch(err){alert(err.message||'Не удалось сохранить лайк.')}finally{like.disabled=false}};
-  const commentBtn=document.createElement('button');commentBtn.type='button';commentBtn.textContent='💬 '+(item.comments||[]).length+' комментариев';
+  const commentBtn=document.createElement('button');commentBtn.type='button';commentBtn.textContent='💬 '+(Number(item.commentsCount??(item.comments||[]).length)||0)+' комментариев';
   const comments=makeAlbumCommentPanel(item);
-  commentBtn.onclick=()=>{comments.hidden=!comments.hidden};
+  commentBtn.onclick=()=>{if(!requireMembershipForInteraction())return;comments.hidden=!comments.hidden};
   actions.append(like,commentBtn);
   if(currentMemberIsAdmin){const remove=document.createElement('button');remove.type='button';remove.className='album-delete';remove.textContent='🗑 Удалить файл';remove.onclick=()=>deleteAlbumItem(item,remove);actions.append(remove)}
   body.append(sender,caption,actions,comments);card.append(body);root.append(card);
@@ -2088,7 +2110,7 @@ function renderRecentAlbumPosts(items){
   const like=document.createElement('button');like.type='button';like.className='post-action'+(item.liked?' liked':'');like.textContent=(item.liked?'♥ ':'♡ ')+(item.likes||0);
   like.onclick=async()=>{if(!requireMembershipForInteraction())return;like.disabled=true;try{const data=await albumPost('/api/albums/item/like',{itemId:item.id});item.liked=!!data.liked;item.likes=Number(data.likesCount||0);like.textContent=(item.liked?'♥ ':'♡ ')+item.likes;like.classList.toggle('liked',item.liked)}catch(err){alert(err.message||'Не удалось сохранить лайк.')}finally{like.disabled=false}};
   const comments=makeAlbumCommentPanel(item);
-  const toggle=document.createElement('button');toggle.type='button';toggle.className='post-action';toggle.textContent='💬 '+(item.comments||[]).length+' комментариев';toggle.onclick=()=>{comments.hidden=!comments.hidden};
+  const toggle=document.createElement('button');toggle.type='button';toggle.className='post-action';toggle.textContent='💬 '+(Number(item.commentsCount??(item.comments||[]).length)||0)+' комментариев';toggle.onclick=()=>{if(!requireMembershipForInteraction())return;comments.hidden=!comments.hidden};
   foot.append(like,toggle);post.append(foot,comments);
   const link=document.createElement('a');link.href='#gallery';link.className='album-wall-link';link.textContent='Открыть альбом →';link.onclick=e=>{e.preventDefault();openAlbum(item.albumId);$('#gallery').scrollIntoView({behavior:'smooth',block:'start'})};post.append(link);
   if(currentMemberIsAdmin){const remove=document.createElement('button');remove.type='button';remove.className='delete-control';remove.textContent='Удалить публикацию';remove.onclick=()=>deleteAlbumItem(item,remove);top.append(remove)}
