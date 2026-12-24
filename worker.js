@@ -454,9 +454,9 @@ export default {
       if (!member) return json({ error: "Чтобы менять ник, сначала войди в свой профиль." }, 401);
 
       const name = typeof payload?.name === "string"
-        ? payload.name.normalize("NFKC").trim().replace(/\\s+/gu, " ")
+        ? payload.name.normalize("NFKC").trim().replace(/\s+/gu, " ")
         : "";
-      if (name.length < 2 || name.length > 28 || !/^[\\p{L}\\p{N}][\\p{L}\\p{N} _.-]{0,27}$/u.test(name)) {
+      if (name.length < 2 || name.length > 28 || !/^[\p{L}\p{N}][\p{L}\p{N} _.-]{0,27}$/u.test(name)) {
         return json({
           error: "Ник должен содержать от 2 до 28 символов: буквы, цифры, пробел, точку, дефис или подчёркивание."
         }, 400);
