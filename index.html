@@ -365,6 +365,10 @@ body.dark .media-viewer-trigger{background:#303d4b;border-color:#48596a;color:#c
 .admin-profile-edit{margin-top:16px;padding:13px;border:1px solid #e4e9ef;border-radius:6px;background:#f7f9fb}
 .admin-profile-edit textarea,.admin-profile-edit input{display:block;width:100%;box-sizing:border-box;margin:5px 0 11px;padding:9px 10px;border:1px solid #d4dce4;border-radius:4px;background:#fff;color:#354454;font:13px Arial}
 .admin-profile-edit textarea{min-height:84px;resize:vertical;line-height:1.45}
+.admin-profile-nick-editor{padding:0 0 12px;margin:0 0 12px;border-bottom:1px solid #e4e9ef}
+.admin-profile-nick-editor label{display:block;color:#526477;font-size:12px;font-weight:700}
+body.dark .admin-profile-nick-editor{border-color:#394655}
+body.dark .admin-profile-nick-editor label{color:#c1cfdd}
 .admin-profile-edit-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .admin-profile-save,.admin-profile-remove-link{border:0;border-radius:4px;padding:8px 11px;background:#557da4;color:#fff;font:12px Arial;cursor:pointer}
 .admin-profile-remove-link{background:#e8edf2;color:#596a7b}
@@ -1016,6 +1020,15 @@ function openAdminProfile(profile){
  if(canEdit){
   const editor=document.createElement('section');editor.className='admin-profile-edit';
   const editLabel=document.createElement('div');editLabel.className='admin-profile-label';editLabel.textContent='Редактирование профиля';
+  const nicknameEditor=document.createElement('div');nicknameEditor.className='admin-profile-nick-editor';
+  const nicknameLabel=document.createElement('label');nicknameLabel.textContent='Твой ник';
+  const nicknameInput=document.createElement('input');nicknameInput.type='text';nicknameInput.maxLength=28;nicknameInput.autocomplete='nickname';nicknameInput.value=profile.name||'';nicknameInput.placeholder='Новый ник';
+  const nicknameSave=document.createElement('button');nicknameSave.type='button';nicknameSave.className='admin-profile-save';nicknameSave.textContent='Сохранить ник';
+  const nicknameStatus=document.createElement('div');nicknameStatus.className='admin-profile-status';nicknameStatus.setAttribute('role','status');
+  nicknameSave.addEventListener('click',()=>saveOwnMemberName(profile,nicknameInput,nicknameSave,nicknameStatus));
+  nicknameInput.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();saveOwnMemberName(profile,nicknameInput,nicknameSave,nicknameStatus)}});
+  nicknameEditor.append(nicknameLabel,nicknameInput,nicknameSave,nicknameStatus);
+  editor.append(editLabel,nicknameEditor);
   const avatarActions=document.createElement('div');avatarActions.className='admin-profile-avatar-actions';
   const avatarButton=document.createElement('button');avatarButton.type='button';avatarButton.className='admin-profile-avatar-button';avatarButton.textContent='Сменить аватар';
   const avatarPicker=document.createElement('input');avatarPicker.type='file';avatarPicker.accept='image/jpeg,image/png,image/webp';avatarPicker.hidden=true;avatarPicker.style.setProperty('display','none','important');
@@ -1057,13 +1070,46 @@ function openAdminProfile(profile){
   const status=document.createElement('div');status.className='admin-profile-status';status.setAttribute('role','status');
   save.addEventListener('click',()=>saveAdminProfileChanges(profile,aboutInput,tgInput,save,remove,status));
   remove.addEventListener('click',async()=>{tgInput.value='';await saveAdminProfileChanges(profile,aboutInput,tgInput,save,remove,status)});
-  actions.append(save,remove);editor.append(editLabel,avatarActions,avatarHint,avatarStatus,aboutLabel,aboutInput,count,tgLabel,tgInput,actions,status);
+  actions.append(save,remove);editor.append(avatarActions,avatarHint,avatarStatus,aboutLabel,aboutInput,count,tgLabel,tgInput,actions,status);
   }else{
-   editor.append(editLabel,avatarActions,avatarHint,avatarStatus);
+   editor.append(avatarActions,avatarHint,avatarStatus);
   }
   root.append(editor);
  }
  modal.hidden=false;
+}
+async function saveOwnMemberName(profile,input,button,status){
+ if(!hasActiveMembership()||profile.id!==currentMemberId())return;
+ const name=input.value.trim().replace(/\s+/g,' ');
+ if(name.length<2||name.length>28||!/[\p{L}\p{N}]/u.test(name)||!/^[\p{L}\p{N}][\p{L}\p{N} _.-]{0,27}$/u.test(name)){
+  status.textContent='Ник должен содержать от 2 до 28 символов: буквы, цифры, пробел, точку, дефис или подчёркивание.';
+  input.focus();return;
+ }
+ if(name===profile.name){status.textContent='Ник не изменился.';return}
+ button.disabled=true;status.textContent='Сохраняем новый ник…';
+ try{
+  const response=await fetch('/api/members/name',{
+   method:'POST',
+   headers:{'Content-Type':'application/json',Accept:'application/json',...profileAuthHeaders()},
+   body:JSON.stringify({name})
+  });
+  const data=await response.json();
+  if(response.status===401){clearLocalMembership();openJoinModal();throw new Error(data.error||'Сессия закончилась. Войди снова.')}
+  if(!response.ok)throw new Error(data.error||'Не удалось изменить ник.');
+  try{
+   localStorage.setItem('zb_member_name',data.member.name);
+   localStorage.setItem('zb_member_role',data.member.role||'member');
+  }catch(e){}
+  profile.name=data.member.name;
+  await loadMembers();
+  await loadPosts();
+  refreshJoinButton();
+  const updated=Object.values(adminProfiles).find(item=>item.id===profile.id)||profile;
+  openAdminProfile(updated);
+ }catch(error){
+  status.textContent=error.message||'Не удалось изменить ник.';
+  button.disabled=false;
+ }
 }
 async function saveAdminProfileChanges(profile,aboutInput,tgInput,saveButton,removeButton,status){
  if(!currentMemberIsAdmin||profile.id!==currentMemberId())return;
