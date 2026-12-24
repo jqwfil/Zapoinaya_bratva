@@ -10,12 +10,12 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
 async function getMembers(env) {
   const [rows, total] = await Promise.all([
     env.DB.prepare(
-      "SELECT name, created_at FROM members ORDER BY CASE WHEN id LIKE 'admin-%' THEN 0 ELSE 1 END, created_at DESC LIMIT 100"
+      "SELECT name, created_at, CASE WHEN id IN ('admin-gotteya','admin-onyx') THEN 1 ELSE 0 END AS isAdmin FROM members ORDER BY CASE WHEN id IN ('admin-gotteya','admin-onyx') THEN 0 ELSE 1 END, created_at DESC LIMIT 200"
     ).all(),
     env.DB.prepare("SELECT COUNT(*) AS count FROM members").first()
   ]);
   return {
-    members: rows.results || [],
+    members: (rows.results || []).map(member => ({ ...member, isAdmin: member.isAdmin === 1 })),
     count: Number(total?.count || 0)
   };
 }
