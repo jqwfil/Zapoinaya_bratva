@@ -20,6 +20,9 @@ a{color:#42648b;text-decoration:none}.top{height:48px;background:#507299;color:#
 .post{padding:14px 15px;border-bottom:1px solid #edf0f2}.post:last-child{border:0}.posttop{display:flex;align-items:center;gap:9px;color:#42648b;font-weight:600}.post-avatar{width:34px;height:34px;flex:none;border-radius:50%;object-fit:cover;border:1px solid #d6dce3}.post-author{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.role-badge{display:inline-block;background:#e8eef5;color:#507299;border-radius:3px;padding:3px 6px;font-size:9px;font-weight:700;letter-spacing:.35px;text-transform:uppercase}.mini{width:32px;height:32px;border-radius:50%;background:#e2e8ef;display:grid;place-items:center}.posttime{margin-left:auto;color:#a0a8b1;font-size:11px;font-weight:400}.post p{line-height:1.55;color:#454b52;margin:10px 0}.postfoot{font-size:11px;color:#929ba5;display:flex;gap:14px;align-items:center;flex-wrap:wrap}.post-action{border:0;background:transparent;color:#8290a0;padding:4px 0;cursor:pointer;font:12px Arial}.post-action:hover{color:#42648b}.post-action.liked{color:#e05b75;font-weight:700}.post-views{margin-left:auto;display:inline-flex;align-items:center;gap:5px;color:#929ba5;font-size:11px;white-space:nowrap}.post-views svg{width:14px;height:14px;display:block;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.post-views-count{min-width:8px;text-align:right}body.dark .post-views{color:#94a4b5}.comments{margin-top:11px;padding-top:9px;border-top:1px solid #eef0f2}.comment{display:flex;gap:8px;padding:7px 0;font-size:12px}.comment b{color:#42648b;white-space:nowrap}.comment span{color:#555;overflow-wrap:anywhere}.comment-form{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.comment-form .comment-author-input{flex:0 0 145px}.comment-form .comment-text-input{flex:1 1 180px}.comment-form input{min-width:0;flex:1;padding:8px;border:1px solid #d9dfe5;border-radius:3px;font:12px Arial}.comment-form button{border:0;border-radius:3px;background:#e8edf2;color:#42648b;padding:0 10px;cursor:pointer;font-size:12px}
 .side-list{list-style:none;padding:0;margin:0}.side-list li{padding:9px 0;border-bottom:1px solid #f0f1f3;color:#52677d;font-size:12px}.side-list li:last-child{border:0}.side-list span{float:right;color:#9aa3ac}
 .quote{background:#f4f6f8;border-left:3px solid #6387ad;padding:12px;color:#687582;font-style:italic;line-height:1.5}
+.quote-draw{width:100%;margin-top:11px;font-weight:600}
+.quote-draw:active{transform:translateY(1px)}
+.quote-draw:focus-visible{outline:2px solid #9db8d3;outline-offset:2px}
 footer{text-align:center;color:#9aa2ab;font-size:11px;padding:22px 0 35px}
 .modal{display:none;position:fixed;inset:0;background:#18233088;z-index:5;align-items:center;justify-content:center;padding:18px}.modal.open{display:flex}.dialog{width:min(440px,100%);background:#fff;border-radius:5px;padding:20px;box-shadow:0 10px 40px #0003}.dialog h3{margin:0 0 15px;color:#2b587a}.dialog input,.dialog textarea{width:100%;padding:10px;border:1px solid #d3d9de;border-radius:3px;margin:6px 0 12px;font:13px Arial}.dialog textarea{min-height:90px}.btn{background:#6387ad;border:0;color:#fff;border-radius:3px;padding:9px 14px;cursor:pointer}.mutedbtn{background:#e8edf2;color:#536b84}
 body.registration-required{overflow:hidden}
@@ -492,6 +495,13 @@ body.beer-modal-open{overflow:hidden}
 
 
 <section class="card"><div class="cardhead">Ближайшие планы</div><div class="pad"><ul class="side-list"><li>📸 Большая фотосессия <span>скоро</span></li><li>🎮 Вечер игр <span>пятница</span></li><li>🎬 Новый общий ролик <span>в работе</span></li><li>🌃 Ночная прогулка <span>летом</span></li></ul></div></section>
+<section class="card" id="quoteBook">
+<div class="cardhead">Цитатник</div>
+<div class="pad">
+<div class="quote" id="quoteText" aria-live="polite">Нажми на кнопку и получи мудрость от братвы.</div>
+<button type="button" class="btn quote-draw" id="quoteDraw">🍺 Выдать цитату</button>
+</div>
+</section>
 <section class="card"><div class="cardhead">Наш девиз</div><div class="pad"><div class="quote">водка, виски, коньячок, пися, попа, язычок =9</div></div></section>
 <section class="card"><div class="cardhead">Хочешь к нам?</div><div class="pad" style="color:#6e7883;line-height:1.55">Подписывайся, знакомься с участниками, предлагай идеи. Тут не нужно быть кем-то особенным. Достаточно быть своим.</div></section>
 </aside>
@@ -645,6 +655,83 @@ body.beer-modal-open{overflow:hidden}
  });
 })();
 const $=s=>document.querySelector(s);let count=0;
+(function(){
+ const button=document.getElementById('quoteDraw');
+ const output=document.getElementById('quoteText');
+ if(!button||!output)return;
+ const quotes=[
+  "Если б море было рёвом, я стал бы Акваменом.",
+  "Бог простит, братва поможет, а чек пусть потеряется.",
+  "Если б было море пива, я б дельфином стал красивым.",
+  "Если б море было водкой, я бы стал подводной лодкой.",
+  "Жизнь — как шаурма: никогда не знаешь, что внутри, но поздно останавливаться.",
+  "Кто рано встаёт, тому весь день хочется обратно.",
+  "Не имей сто рублей, а имей того, кто знает, где ты оставил сто рублей.",
+  "Нас не пугают трудности. Нас пугает фраза: «Нам надо поговорить».",
+  "Работа не волк. Работа вообще не наш знакомый.",
+  "Пока есть закуска, повод найдётся.",
+  "Я не опоздал, я эффектно совпал с концом.",
+  "В тихом омуте черти, а в нашем чате — администраторы.",
+  "Если судьба закрыла дверь, проверь, может, это холодильник.",
+  "Главное — не количество градусов, а градус дружбы.",
+  "Кто ищет, тот всегда найдёт. Особенно проблемы в три часа ночи.",
+  "Мудрость приходит с возрастом. Иногда возраст приходит один.",
+  "Мы не ходим по краю. Мы просто не всегда видим дорогу.",
+  "Делу время, потехе час, а потом ещё один час для верности.",
+  "План был идеальный, пока в него не вмешались мы.",
+  "Если очень долго смотреть в пустой стакан, он всё равно не наполнится. Проверено.",
+  "Настоящий друг не спросит, зачем ты звонишь в 04:17. Он спросит, где ты.",
+  "Держи голову выше, а ключи от дома — крепче.",
+  "Всё, что нас не убивает, делает нас смешнее в семейном чате.",
+  "Трезвые решения — это когда ты сначала выспался, а потом заказал пиццу.",
+  "Семь раз подумай, один раз скажи: «наливай компот».",
+  "Время лечит, но доставка работает быстрее.",
+  "Никогда не сдавайся. Особенно когда сдаёшь квартиру после вечеринки.",
+  "Братва — это когда тебя осуждают, но всё равно встречают с тарелкой.",
+  "Не всё то золото, что блестит. Иногда это фольга от шаурмы.",
+  "Деньги любят тишину, поэтому мы о них вообще не говорим.",
+  "Я не спорю. Я просто громко уточняю реальность.",
+  "Лучше синица в руках, чем голубь на балконе в пять утра.",
+  "Когда жизнь подкидывает лимоны, проверь, не забыл ли ты купить сахар.",
+  "Мы за здоровый образ жизни: здорово, что жизнь вообще есть.",
+  "Сначала было слово, потом кто-то сказал: «а давайте ещё по одной».",
+  "Не буди лихо, пока оно не проспалось.",
+  "Кто не рискует, тот не объясняет утром, почему в холодильнике арбуз.",
+  "Наш коллектив — как салат: состав непонятен, но вкус запоминается.",
+  "Если нет выхода, значит, это уже вход в новый приключенческий квест.",
+  "Похмелье — это когда организм присылает отчёт о вчерашних расходах.",
+  "Мы не ищем лёгких путей. Мы ищем, кто вызвал такси.",
+  "Человек человеку волк, а братва братве — водитель.",
+  "Не откладывай на завтра то, что можно забыть уже сегодня.",
+  "Лучшее вложение — в память. Но память почему-то ничего не сохранила.",
+  "Главное в жизни — не упасть лицом в салат. Хотя бы не в оливье.",
+  "Когда ты на дне, помни: снизу может быть ещё один бар.",
+  "Наша стратегия проста: сохранять спокойствие и потерять его первыми.",
+  "Я бы объяснил, но это уже не поместится в протокол.",
+  "Если море было бы чаем, мы бы всё равно искали лимон.",
+  "Не всё потеряно. Иногда просто никто не знает, где искать."
+ ];
+ const storageKey='zb_quote_bag_v1';
+ const shuffle=items=>{
+  for(let i=items.length-1;i>0;i--){
+   const j=Math.floor(Math.random()*(i+1));
+   [items[i],items[j]]=[items[j],items[i]];
+  }
+  return items;
+ };
+ let bag=[];
+ try{
+  const saved=JSON.parse(localStorage.getItem(storageKey)||'null');
+  if(Array.isArray(saved)&&saved.every(n=>Number.isInteger(n)&&n>=0&&n<quotes.length)&&new Set(saved).size===saved.length)bag=saved;
+ }catch(e){}
+ button.addEventListener('click',()=>{
+  if(!bag.length)bag=shuffle(quotes.map((_,i)=>i));
+  const index=bag.pop();
+  output.textContent='«'+quotes[index]+'»';
+  button.textContent=bag.length?'🍺 Ещё цитату':'🔄 Новый круг цитат';
+  try{localStorage.setItem(storageKey,JSON.stringify(bag))}catch(e){}
+ });
+})();
 let mediaViewerFocusReturn=null;
 function openMediaViewer(url,mimeType,title){
  const viewer=$('#mediaViewer'),stage=$('#mediaViewerStage'),caption=$('#mediaViewerCaption');
