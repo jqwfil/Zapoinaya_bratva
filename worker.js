@@ -132,6 +132,44 @@ export default {
       return json({ error: "Метод не поддерживается." }, 405);
     }
 
+    if (url.pathname === "/api/admin/login") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные входа." }, 400); }
+
+      const nameKey = typeof payload?.name === "string"
+        ? payload.name.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase()
+        : "";
+      const adminIds = {
+        "готтэй ненормисов": "admin-gotteya",
+        "оникс котова": "admin-onyx"
+      };
+      const memberId = adminIds[nameKey];
+      const code = typeof payload?.adminCode === "string" ? payload.adminCode : "";
+      if (!memberId || !code) return json({ error: "Укажи имя администратора и секретный код." }, 400);
+
+      const setting = await env.DB.prepare(
+        "SELECT value FROM site_settings WHERE key = 'admin_code_hash' LIMIT 1"
+      ).first();
+      if (!setting?.value || await sha256Hex(code) !== setting.value) {
+        return json({ error: "Неверный код администратора." }, 403);
+      }
+
+      const member = await env.DB.prepare(
+        "SELECT id, name, avatar FROM members WHERE id = ? AND role = 'admin' LIMIT 1"
+      ).bind(memberId).first();
+      if (!member) return json({ error: "Профиль администратора ещё не зарегистрирован. Сначала пройди регистрацию." }, 404);
+
+      const adminToken = crypto.randomUUID() + crypto.randomUUID();
+      const tokenHash = await sha256Hex(adminToken);
+      const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+      await env.DB.prepare(
+        "INSERT INTO admin_sessions (token_hash, member_id, expires_at) VALUES (?, ?, ?)"
+      ).bind(tokenHash, member.id, expiresAt).run();
+      return json({ success: true, member: { ...member, role: "admin" }, adminToken });
+    }
+
     if (url.pathname === "/api/admin/verify") {
       if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
       let payload;
