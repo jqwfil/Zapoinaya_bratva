@@ -7,17 +7,31 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
   }
 });
 
+async function sha256Hex(value) {
+  const bytes = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 async function getMembers(env) {
   const [rows, total] = await Promise.all([
     env.DB.prepare(
-      "SELECT name, created_at, avatar, CASE WHEN id IN ('admin-gotteya','admin-onyx') THEN 1 ELSE 0 END AS isAdmin FROM members ORDER BY CASE WHEN id IN ('admin-gotteya','admin-onyx') THEN 0 ELSE 1 END, created_at DESC LIMIT 200"
+      "SELECT id, name, created_at, avatar, role FROM members ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, created_at DESC LIMIT 200"
     ).all(),
     env.DB.prepare("SELECT COUNT(*) AS count FROM members").first()
   ]);
   return {
-    members: (rows.results || []).map(member => ({ ...member, isAdmin: member.isAdmin === 1 })),
+    members: (rows.results || []).map(member => ({ ...member, isAdmin: member.role === "admin" })),
     count: Number(total?.count || 0)
   };
+}
+
+async function verifyAdminToken(env, token) {
+  if (typeof token !== "string" || token.length < 50 || token.length > 200) return null;
+  const tokenHash = await sha256Hex(token);
+  return await env.DB.prepare(
+    "SELECT m.id, m.name FROM admin_sessions s JOIN members m ON m.id = s.member_id WHERE s.token_hash = ? AND s.expires_at > ? AND m.role = 'admin' LIMIT 1"
+  ).bind(tokenHash, new Date().toISOString()).first();
 }
 
 export default {
@@ -38,7 +52,7 @@ export default {
         try {
           payload = await request.json();
         } catch {
-          return json({ error: "Отправь имя в корректном формате." }, 400);
+          return json({ error: "Отправь данные профиля в корректном формате." }, 400);
         }
 
         const name = typeof payload?.name === "string"
@@ -60,15 +74,33 @@ export default {
         }
 
         const nameKey = name.toLowerCase().replace(/\s+/gu, " ");
-        const reserved = new Set(["готтэй ненормисов", "оникс котова"]);
-        if (reserved.has(nameKey)) {
-          return json({ error: "Это имя закреплено за администрацией сообщества." }, 403);
+        const adminIds = {
+          "готтэй ненормисов": "admin-gotteya",
+          "оникс котова": "admin-onyx"
+        };
+        const adminId = adminIds[nameKey] || null;
+        let role = "member";
+        let id = crypto.randomUUID();
+
+        if (adminId) {
+          const suppliedCode = typeof payload?.adminCode === "string" ? payload.adminCode : "";
+          const setting = await env.DB.prepare(
+            "SELECT value FROM site_settings WHERE key = 'admin_code_hash' LIMIT 1"
+          ).first();
+          const suppliedHash = suppliedCode ? await sha256Hex(suppliedCode) : "";
+          if (!setting?.value || suppliedHash !== setting.value) {
+            return json({
+              error: "Это имя закреплено за администрацией. Введи действующий код администратора."
+            }, 403);
+          }
+          role = "admin";
+          id = adminId;
         }
 
         try {
           await env.DB.prepare(
-            "INSERT INTO members (id, name, name_key, avatar) VALUES (?, ?, ?, ?)"
-          ).bind(crypto.randomUUID(), name, nameKey, avatar).run();
+            "INSERT INTO members (id, name, name_key, avatar, role) VALUES (?, ?, ?, ?, ?)"
+          ).bind(id, name, nameKey, avatar, role).run();
         } catch (error) {
           const message = String(error?.message || error);
           if (/unique|constraint/i.test(message)) {
@@ -77,16 +109,41 @@ export default {
           return json({ error: "Не удалось сохранить регистрацию. Попробуй ещё раз." }, 500);
         }
 
+        let adminToken = null;
+        if (role === "admin") {
+          adminToken = crypto.randomUUID() + crypto.randomUUID();
+          const tokenHash = await sha256Hex(adminToken);
+          const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+          await env.DB.prepare(
+            "INSERT INTO admin_sessions (token_hash, member_id, expires_at) VALUES (?, ?, ?)"
+          ).bind(tokenHash, id, expiresAt).run();
+        }
+
         const result = await getMembers(env);
         return json({
           success: true,
-          member: { id: (await env.DB.prepare("SELECT id FROM members WHERE name_key = ?").bind(nameKey).first())?.id, name, avatar },
+          member: { id, name, avatar, role },
+          adminToken,
           members: result.members,
           count: result.count
         }, 201);
       }
 
       return json({ error: "Метод не поддерживается." }, 405);
+    }
+
+    if (url.pathname === "/api/admin/verify") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные сессии." }, 400); }
+      try {
+        const member = await verifyAdminToken(env, payload?.token);
+        if (!member) return json({ isAdmin: false }, 401);
+        return json({ isAdmin: true, member: { id: member.id, name: member.name } });
+      } catch (error) {
+        return json({ error: "Не удалось проверить права администратора." }, 500);
+      }
     }
 
     return env.ASSETS.fetch(request);
