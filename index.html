@@ -321,6 +321,39 @@ body.dark .avatar-crop-hint,body.dark .avatar-crop-zoom{color:#9ba9b8}
 body.dark .avatar-crop-canvas{border-color:#344457;box-shadow:0 0 0 1px #52647a}
 .member-profile-trigger,.admin-profile-trigger{cursor:pointer}
 .member-profile-trigger:focus-visible,.admin-profile-trigger:focus-visible{outline:2px solid #83a9ce;outline-offset:3px;border-radius:3px}
+
+/* Скрытая пасхалка с пиксельными бокалами */
+.beer-easter-egg{position:fixed;right:17px;bottom:17px;z-index:30;width:35px;height:35px;display:grid;place-items:center;padding:4px;border:1px solid #20252b;border-radius:4px;background:#fff;color:#111;box-shadow:2px 2px 0 #111;cursor:pointer;opacity:0;visibility:hidden;transform:translateY(7px);transition:opacity .35s ease,transform .35s ease,background .2s ease;image-rendering:pixelated}
+.beer-easter-egg.is-visible{opacity:.68;visibility:visible;transform:translateY(0)}
+.beer-easter-egg:hover,.beer-easter-egg:focus-visible{opacity:1;background:#f0f0f0;outline:2px solid #111;outline-offset:3px}
+.beer-easter-egg svg{display:block;width:25px;height:25px;shape-rendering:crispEdges}
+.beer-easter-modal[hidden]{display:none!important}
+.beer-easter-modal{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:18px;background:rgba(0,0,0,.78);font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.beer-toast-card{position:relative;width:min(430px,100%);padding:24px 22px 20px;border:3px solid #111;background:#fff;color:#111;box-shadow:8px 8px 0 #000;text-align:center}
+.beer-toast-close{position:absolute;top:7px;right:8px;width:30px;height:30px;border:2px solid #111;background:#fff;color:#111;font:700 20px/1 monospace;cursor:pointer}
+.beer-toast-eyebrow{margin:0 35px 7px 0;text-align:left;font-size:10px;font-weight:700;letter-spacing:2px}
+.beer-toast-title{margin:0 0 15px;font-size:25px;line-height:1.15;letter-spacing:1px}
+.beer-pixel-stage{width:100%;max-width:370px;margin:0 auto 17px;padding:8px;border:2px solid #111;background:#fff;box-shadow:4px 4px 0 #111;overflow:hidden}
+.beer-pixel-stage svg{display:block;width:100%;height:auto;shape-rendering:crispEdges;image-rendering:pixelated}
+.beer-glass-left-motion,.beer-glass-right-motion{transform-box:fill-box;transform-origin:center}
+.beer-pixel-stage.play .beer-glass-left-motion{animation:beer-left-clink 1.75s steps(7,end) 3 both}
+.beer-pixel-stage.play .beer-glass-right-motion{animation:beer-right-clink 1.75s steps(7,end) 3 both}
+.beer-clink-burst{opacity:0;transform-box:fill-box;transform-origin:center}
+.beer-pixel-stage.play .beer-clink-burst{animation:beer-pixel-burst 1.75s steps(5,end) 3 both}
+@keyframes beer-left-clink{0%,16%{transform:translate(0,0) rotate(-7deg)}43%,52%{transform:translate(45px,-2px) rotate(10deg)}59%{transform:translate(41px,-4px) rotate(7deg)}76%,100%{transform:translate(0,0) rotate(-7deg)}}
+@keyframes beer-right-clink{0%,16%{transform:translate(0,0) rotate(7deg)}43%,52%{transform:translate(-45px,-2px) rotate(-10deg)}59%{transform:translate(-41px,-4px) rotate(-7deg)}76%,100%{transform:translate(0,0) rotate(7deg)}}
+@keyframes beer-pixel-burst{0%,38%,68%,100%{opacity:0;transform:scale(.5)}45%,57%{opacity:1;transform:scale(1)}}
+.beer-toast-caption{min-height:23px;margin:0 0 13px;font-size:16px;font-weight:900;letter-spacing:3px;opacity:0;transform:translateY(4px);transition:opacity .2s ease,transform .2s ease}
+.beer-toast-caption.is-shown{opacity:1;transform:translateY(0)}
+.beer-toast-actions{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
+.beer-toast-actions button{min-height:34px;padding:8px 12px;border:2px solid #111;background:#111;color:#fff;font:700 11px monospace;letter-spacing:.5px;cursor:pointer}
+.beer-toast-actions button.secondary{background:#fff;color:#111}
+.beer-toast-actions button:hover,.beer-toast-close:hover{background:#e8e8e8;color:#111}
+.beer-toast-actions button:focus-visible,.beer-toast-close:focus-visible{outline:2px solid #111;outline-offset:3px}
+body.beer-modal-open{overflow:hidden}
+@media(max-width:520px){.beer-easter-egg{right:12px;bottom:12px}.beer-toast-card{padding:21px 14px 16px}.beer-toast-title{font-size:22px}.beer-pixel-stage{padding:5px}}
+@media(prefers-reduced-motion:reduce){.beer-easter-egg,.beer-toast-caption{transition:none}.beer-pixel-stage.play .beer-glass-left-motion,.beer-pixel-stage.play .beer-glass-right-motion,.beer-pixel-stage.play .beer-clink-burst{animation:none}.beer-toast-caption{opacity:1;transform:none}}
+
 </style></head>
 <body>
 <div class="top"><div class="topin"><div class="vkmark">vk</div><input class="search" placeholder="Поиск по сайту"><div class="topright">сообщество друзей · 2017</div><button type="button" class="theme-toggle" id="themeToggle" aria-label="Переключить тему" title="Переключить тему">🌙 Тёмная тема</button></div></div>
@@ -419,6 +452,62 @@ body.dark .avatar-crop-canvas{border-color:#344457;box-shadow:0 0 0 1px #52647a}
 <div id="adminProfileContent"></div>
 </div>
 </div>
+
+<button type="button" class="beer-easter-egg" id="beerEasterEgg" aria-label="Секретная пасхалка" aria-haspopup="dialog" aria-expanded="false">
+<svg viewBox="0 0 24 24" aria-hidden="true">
+<path d="M5 5h12v14H5z" fill="#fff" stroke="currentColor" stroke-width="2"/>
+<path d="M17 8h3v7h-3" fill="none" stroke="currentColor" stroke-width="2"/>
+<path d="M7 11h8v6H7z" fill="currentColor"/>
+<path d="M6 4h3V2h3v2h3v3H6z" fill="#fff" stroke="currentColor" stroke-width="1"/>
+<path d="M9 13h2v2H9zm4-1h2v2h-2z" fill="#fff"/>
+</svg>
+</button>
+<div class="beer-easter-modal" id="beerEasterModal" hidden role="dialog" aria-modal="true" aria-labelledby="beerToastTitle">
+<section class="beer-toast-card">
+<button type="button" class="beer-toast-close" id="beerToastClose" aria-label="Закрыть">×</button>
+<p class="beer-toast-eyebrow">СЕКРЕТНЫЙ ТОСТ / № 001</p>
+<h2 class="beer-toast-title" id="beerToastTitle">ЗА СВОИХ!</h2>
+<div class="beer-pixel-stage" id="beerPixelStage">
+<svg viewBox="0 0 240 126" role="img" aria-label="Два пиксельных пивных бокала чокаются друг с другом" shape-rendering="crispEdges">
+<path d="M18 108h204" stroke="#111" stroke-width="3"/>
+<path d="M24 113h12v4H24zm180 0h12v4h-12z" fill="#111"/>
+<g class="beer-glass-left-motion">
+<path d="M31 25h55l-6 69H38z" fill="#fff" stroke="#111" stroke-width="4" stroke-linejoin="miter"/>
+<path d="M36 49h45l-4 40H40z" fill="#111"/>
+<path d="M36 45h45v7H36z" fill="#fff"/>
+<path d="M39 39h8v6h-8zm10-5h10v7H49zm13 4h9v7h-9zm12 5h8v5h-8z" fill="#111"/>
+<path d="M46 59h5v5h-5zm13 13h5v5h-5zm10-8h4v5h-4z" fill="#fff"/>
+<path d="M33 25h51" stroke="#111" stroke-width="3"/>
+<path d="M47 98h23v4H47z" fill="#111"/>
+</g>
+<g class="beer-glass-right-motion">
+<g transform="translate(240 0) scale(-1 1)">
+<path d="M31 25h55l-6 69H38z" fill="#fff" stroke="#111" stroke-width="4" stroke-linejoin="miter"/>
+<path d="M36 49h45l-4 40H40z" fill="#111"/>
+<path d="M36 45h45v7H36z" fill="#fff"/>
+<path d="M39 39h8v6h-8zm10-5h10v7H49zm13 4h9v7h-9zm12 5h8v5h-8z" fill="#111"/>
+<path d="M46 59h5v5h-5zm13 13h5v5h-5zm10-8h4v5h-4z" fill="#fff"/>
+<path d="M33 25h51" stroke="#111" stroke-width="3"/>
+<path d="M47 98h23v4H47z" fill="#111"/>
+</g>
+</g>
+<g class="beer-clink-burst" fill="#111">
+<path d="M116 13h8v8h-8zm-13 13h6v6h-6zm27 0h6v6h-6zm-17 9h5v5h-5zm13-1h5v5h-5z"/>
+<path d="M119 0h4v9h-4zm-21 17 7 3-2 4-7-3zm38 0-7 3 2 4 7-3z"/>
+</g>
+<g fill="#111">
+<path d="M20 78h5v5h-5zm195-18h5v5h-5zM91 96h4v4h-4zm55-3h4v4h-4z"/>
+</g>
+</svg>
+</div>
+<p class="beer-toast-caption" id="beerClinkCaption" aria-live="polite">ЧИН-ЧИН!</p>
+<div class="beer-toast-actions">
+<button type="button" id="beerToastReplay">ЕЩЁ РАЗ</button>
+<button type="button" class="secondary" id="beerToastCloseBottom">ЗАКРЫТЬ</button>
+</div>
+</section>
+</div>
+
 <div id="mediaViewer" class="media-viewer" hidden role="dialog" aria-modal="true" aria-label="Просмотр медиа">
 <button type="button" class="media-viewer-close" id="mediaViewerClose" aria-label="Закрыть просмотр">×</button>
 <div class="media-viewer-stage" id="mediaViewerStage"></div>
@@ -1711,4 +1800,60 @@ $('#uploadMedia').addEventListener('click',async()=>{
  try{await refreshAlbumList()}
  catch(err){renderAlbumCards();updateAlbumSyncStatus('Не удалось подключиться к общим альбомам. Обнови страницу чуть позже.');console.warn('Shared album loading failed:',err)}
 })();
+
+(function(){
+ const trigger=document.getElementById('beerEasterEgg');
+ const modal=document.getElementById('beerEasterModal');
+ const closeTop=document.getElementById('beerToastClose');
+ const closeBottom=document.getElementById('beerToastCloseBottom');
+ const replayButton=document.getElementById('beerToastReplay');
+ const stage=document.getElementById('beerPixelStage');
+ const caption=document.getElementById('beerClinkCaption');
+ const leftGlass=stage&&stage.querySelector('.beer-glass-left-motion');
+ if(!trigger||!modal||!stage||!caption||!leftGlass)return;
+ let previousFocus=null;
+ const reducedMotion=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ function replay(){
+  stage.classList.remove('play');
+  caption.classList.remove('is-shown');
+  void stage.offsetWidth;
+  stage.classList.add('play');
+  if(reducedMotion)caption.classList.add('is-shown');
+ }
+ function openToast(){
+  previousFocus=document.activeElement;
+  modal.hidden=false;
+  document.body.classList.add('beer-modal-open');
+  trigger.setAttribute('aria-expanded','true');
+  replay();
+  requestAnimationFrame(()=>{closeTop.focus()});
+ }
+ function closeToast(){
+  if(modal.hidden)return;
+  modal.hidden=true;
+  document.body.classList.remove('beer-modal-open');
+  trigger.setAttribute('aria-expanded','false');
+  if(previousFocus&&typeof previousFocus.focus==='function')previousFocus.focus();
+ }
+ trigger.addEventListener('click',openToast);
+ closeTop.addEventListener('click',closeToast);
+ closeBottom.addEventListener('click',closeToast);
+ replayButton.addEventListener('click',replay);
+ modal.addEventListener('click',event=>{if(event.target===modal)closeToast()});
+ document.addEventListener('keydown',event=>{
+  if(modal.hidden)return;
+  if(event.key==='Escape'){event.preventDefault();closeToast()}
+  if(event.key==='Tab'){
+   const focusable=[closeTop,replayButton,closeBottom];
+   const first=focusable[0],last=focusable[focusable.length-1];
+   if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}
+   else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus()}
+  }
+ });
+ leftGlass.addEventListener('animationend',event=>{
+  if(event.animationName==='beer-left-clink'&&stage.classList.contains('play'))caption.classList.add('is-shown');
+ });
+ window.setTimeout(()=>trigger.classList.add('is-visible'),2400);
+})();
+
 </script></body></html>
