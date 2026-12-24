@@ -1066,7 +1066,18 @@ function openAdminProfile(profile){
   remove.addEventListener('click',async()=>{tgInput.value='';await saveAdminProfileChanges(profile,aboutInput,tgInput,save,remove,status)});
   actions.append(save,remove);editor.append(avatarActions,avatarHint,avatarStatus,aboutLabel,aboutInput,count,tgLabel,tgInput,actions,status);
   }else{
-   editor.append(avatarActions,avatarHint,avatarStatus);
+   const tgLabel=document.createElement('label');tgLabel.textContent='Ссылка на Telegram-канал';
+   const tgInput=document.createElement('input');tgInput.type='url';tgInput.maxLength=300;tgInput.autocomplete='url';tgInput.placeholder='https://t.me/название_канала';tgInput.value=profile.telegramUrl||'';
+   const channelHint=document.createElement('div');channelHint.className='admin-profile-status';channelHint.textContent='Ссылка будет видна всем, кто откроет твой мини-профиль.';
+   const channelActions=document.createElement('div');channelActions.className='admin-profile-edit-actions';
+   const channelSave=document.createElement('button');channelSave.type='button';channelSave.className='admin-profile-save';channelSave.textContent='Сохранить Telegram';
+   const channelRemove=document.createElement('button');channelRemove.type='button';channelRemove.className='admin-profile-remove-link';channelRemove.textContent='Убрать ссылку';channelRemove.disabled=!profile.telegramUrl;
+   const channelStatus=document.createElement('div');channelStatus.className='admin-profile-status';channelStatus.setAttribute('role','status');
+   channelSave.addEventListener('click',()=>saveOwnMemberTelegram(profile,tgInput,channelSave,channelRemove,channelStatus));
+   channelRemove.addEventListener('click',()=>{tgInput.value='';saveOwnMemberTelegram(profile,tgInput,channelSave,channelRemove,channelStatus)});
+   tgInput.addEventListener('input',()=>{channelRemove.disabled=!tgInput.value.trim()});
+   channelActions.append(channelSave,channelRemove);
+   editor.append(avatarActions,avatarHint,avatarStatus,tgLabel,tgInput,channelHint,channelActions,channelStatus);
   }
   root.append(editor);
  }
@@ -1124,6 +1135,34 @@ async function saveAdminProfileChanges(profile,aboutInput,tgInput,saveButton,rem
   const updated=adminProfiles[normalizedName(profile.name)]||profile;
   openAdminProfile(updated);
  }catch(error){status.textContent=error.message||'Не удалось сохранить профиль.';saveButton.disabled=false;removeButton.disabled=!tgInput.value.trim()}
+}
+async function saveOwnMemberTelegram(profile,input,saveButton,removeButton,status){
+ if(!hasActiveMembership()||profile.id!==currentMemberId())return;
+ const telegramUrl=input.value.trim();
+ if(telegramUrl.length>300){status.textContent='Ссылка не должна превышать 300 символов.';input.focus();return}
+ if(telegramUrl&&!/^https:\/\/(t\.me|telegram\.me)\//i.test(telegramUrl)){
+  status.textContent='Используй ссылку вида https://t.me/название_канала.';
+  input.focus();return;
+ }
+ saveButton.disabled=true;removeButton.disabled=true;status.textContent='Сохраняем ссылку…';
+ try{
+  const response=await fetch('/api/members/telegram',{
+   method:'POST',
+   headers:{'Content-Type':'application/json',Accept:'application/json',...profileAuthHeaders()},
+   body:JSON.stringify({telegramUrl})
+  });
+  const data=await response.json();
+  if(response.status===401){clearLocalMembership();openJoinModal();throw new Error(data.error||'Сессия закончилась. Войди снова.')}
+  if(!response.ok)throw new Error(data.error||'Не удалось сохранить Telegram-ссылку.');
+  profile.telegramUrl=data.telegramUrl||null;
+  await loadMembers();
+  const updated=Object.values(adminProfiles).find(item=>item.id===profile.id)||profile;
+  openAdminProfile(updated);
+ }catch(error){
+  status.textContent=error.message||'Не удалось сохранить Telegram-ссылку.';
+  saveButton.disabled=false;
+  removeButton.disabled=!input.value.trim();
+ }
 }
 $('#adminProfileClose').addEventListener('click',closeAdminProfile);
 $('#adminProfileModal').addEventListener('click',event=>{if(event.target===$('#adminProfileModal'))closeAdminProfile()});

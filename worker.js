@@ -444,6 +444,32 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/members/telegram") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные Telegram-ссылки." }, 400); }
+
+      const member = await getRequestMember(env, request, payload?.token);
+      if (!member) return json({ error: "Чтобы добавить Telegram-канал, сначала войди в свой профиль." }, 401);
+
+      const rawTelegram = typeof payload?.telegramUrl === "string" ? payload.telegramUrl.trim() : "";
+      if (rawTelegram.length > 300) return json({ error: "Ссылка не должна превышать 300 символов." }, 400);
+      let telegramUrl = null;
+      if (rawTelegram) {
+        telegramUrl = normalizeTelegramUrl(rawTelegram);
+        if (!telegramUrl) return json({ error: "Укажи ссылку в формате https://t.me/название_канала или оставь поле пустым." }, 400);
+      }
+
+      try {
+        await env.DB.prepare("UPDATE members SET telegram_url = ? WHERE id = ?")
+          .bind(telegramUrl, member.id).run();
+        return json({ success: true, telegramUrl });
+      } catch {
+        return json({ error: "Не удалось сохранить Telegram-ссылку." }, 500);
+      }
+    }
+
     if (url.pathname === "/api/members/name") {
       if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
       let payload;
