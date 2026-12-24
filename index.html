@@ -454,8 +454,13 @@ async function registerMember(){
   const payload={name,avatar};
   if(isReservedAdminName(name))payload.adminCode=$('#adminCode').value;
   $('#joinStatus').textContent=isReservedAdminName(name)?'Проверяем права администратора…':'Сохраняем профиль в общей базе…';
-  const response=await fetch('/api/members',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(payload)});
-  const data=await response.json();
+  let response=await fetch('/api/members',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(payload)});
+  let data=await response.json();
+  if(!response.ok&&response.status===409&&isReservedAdminName(name)){
+   $('#joinStatus').textContent='Проверяем вход в существующий аккаунт администратора…';
+   response=await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({name,adminCode:$('#adminCode').value})});
+   data=await response.json();
+  }
   if(!response.ok)throw new Error(data.error||'Не удалось вступить в сообщество.');
   try{
    localStorage.setItem('zb_member_name',data.member.name);
