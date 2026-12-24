@@ -337,8 +337,13 @@ function currentMemberName(){
  return name||'Участник';
 }
 function currentProfileToken(){
- let token='';
- try{token=localStorage.getItem('zb_member_token')||localStorage.getItem('zb_admin_token')||''}catch(e){}
+ let token='',role='';
+ try{
+  role=localStorage.getItem('zb_member_role')||'member';
+  const memberToken=localStorage.getItem('zb_member_token')||'';
+  const adminToken=localStorage.getItem('zb_admin_token')||'';
+  token=(role==='admin'||role==='owner')?(adminToken||memberToken):(memberToken||adminToken);
+ }catch(e){}
  return token;
 }
 function hasActiveMembership(){
@@ -808,7 +813,7 @@ function createCommentNode(comment){
  const media=makeMediaGallery(comment.attachments||[],'comment-media-gallery');
  const actions=document.createElement('div');actions.className='comment-actions';
  const like=makeLikeButton('comment-like-btn',!!comment.likedByMe,comment.likesCount||0);like.dataset.commentId=comment.id;
- const answer=document.createElement('button');answer.type='button';answer.className='comment-reply-toggle';answer.textContent='Ответить';
+ const answer=document.createElement('button');answer.type='button';answer.className='post-action comment-reply-toggle';answer.textContent='Ответить';
  actions.append(like,answer);
  const replies=document.createElement('div');replies.className='comment-replies';
  const replyList=document.createElement('div');replyList.className='comment-replies-list';
