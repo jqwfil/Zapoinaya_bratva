@@ -171,6 +171,17 @@ body.dark .album-author-line,body.dark .post-author-line{color:#b9d2eb}
 body.dark .album-delete{background:#39272d;border-color:#65404a;color:#ffabb5}
 
 .member-telegram{display:block;margin-top:3px;color:#4276a8;font-size:11px;text-decoration:none}.member-telegram:hover{text-decoration:underline}
+.member-telegram-add{display:inline-block;margin-top:4px;padding:3px 7px;border:1px solid #d5e0eb;border-radius:3px;background:#f5f8fb;color:#4276a8;font:11px Arial;cursor:pointer}
+.member-telegram-add:hover{background:#eaf1f8}
+.member-channel-editor{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-top:5px}
+.member-channel-editor[hidden]{display:none}
+.member-channel-input{width:min(230px,100%);min-width:0;padding:6px 7px;border:1px solid #d3d9de;border-radius:3px;font:11px Arial}
+.member-channel-save,.member-channel-cancel{padding:5px 8px;border:0;border-radius:3px;background:#e8edf2;color:#42648b;font:11px Arial;cursor:pointer}
+.member-channel-save{background:#dce9f5}
+body.dark .member-telegram-add{background:#303d4b;border-color:#48596a;color:#c5d5e5}
+body.dark .member-telegram-add:hover{background:#3a4b5e}
+body.dark .member-channel-input{background:#1d2630;color:#e4ebf3;border-color:#4b5a69}
+body.dark .member-channel-save,body.dark .member-channel-cancel{background:#35475a;color:#c4d8ef}
 .post-type-select{width:100%;padding:9px;border:1px solid #d3d9de;border-radius:3px;margin:6px 0 12px;font:13px Arial;background:#fff;color:#333}
 .post-type-badge{display:inline-block;margin-left:8px;padding:2px 6px;border-radius:3px;background:#e8eef5;color:#42648b;font-size:10px;font-weight:700}
 body.dark .member-telegram{color:#a9c7e5}body.dark .post-type-select{background:#1d2630;color:#e4ebf3;border-color:#4b5a69}
@@ -559,6 +570,26 @@ $('#memberAvatar').addEventListener('change',()=>{
  const img=document.createElement('img');img.src=url;img.alt='Предпросмотр аватара';$('#avatarPreview').append(img);
  $('#avatarNote').textContent=file.name+' · '+Math.max(1,Math.round(file.size/1024))+' КБ';
 });
+async function saveOwnAdminChannel(input,button,addButton,editor){
+ if(!currentMemberIsAdmin||!currentMemberId())return;
+ const telegramUrl=input.value.trim();
+ if(!telegramUrl){input.focus();return}
+ let token='';try{token=localStorage.getItem('zb_admin_token')||''}catch(e){}
+ if(!token){alert('Административная сессия не найдена. Войди снова.');return}
+ button.disabled=true;button.textContent='Сохраняем…';
+ try{
+  const response=await fetch('/api/admin/channel',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token,telegramUrl})});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Не удалось сохранить Telegram-канал.');
+  try{localStorage.setItem('zb_telegram_url',data.telegramUrl)}catch(e){}
+  await loadMembers();
+ }catch(error){
+  alert(error.message||'Не удалось сохранить Telegram-канал.');
+  button.disabled=false;button.textContent='Сохранить';
+  editor.hidden=false;addButton.hidden=true;
+ }
+}
+
 async function manageMember(action,member,button){
  if(!currentMemberIsAdmin||!member?.id)return;
  if(member.id===currentMemberId())return;
@@ -607,6 +638,18 @@ function renderMembers(data){
     const role=document.createElement('span');role.className='member-admin'+(member.isOwner?' member-owner':'');role.textContent=member.isOwner?'Владелец':'Администратор';name.append(role);
     if(typeof member.telegramUrl==='string'&&member.telegramUrl){
      const link=document.createElement('a');link.className='member-telegram';link.href=member.telegramUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Telegram-канал ↗';name.append(link);
+    }else if(member.id===currentMemberId()){
+     const add=document.createElement('button');add.type='button';add.className='member-telegram-add';add.textContent='Добавить канал';
+     const editor=document.createElement('div');editor.className='member-channel-editor';editor.hidden=true;
+     const input=document.createElement('input');input.type='url';input.className='member-channel-input';input.placeholder='https://t.me/название_канала';input.maxLength=300;input.autocomplete='url';
+     const save=document.createElement('button');save.type='button';save.className='member-channel-save';save.textContent='Сохранить';
+     const cancel=document.createElement('button');cancel.type='button';cancel.className='member-channel-cancel';cancel.textContent='Отмена';
+     add.addEventListener('click',()=>{editor.hidden=false;add.hidden=true;input.focus()});
+     cancel.addEventListener('click',()=>{editor.hidden=true;add.hidden=false;input.value=''});
+     save.addEventListener('click',()=>saveOwnAdminChannel(input,save,add,editor));
+     input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();saveOwnAdminChannel(input,save,add,editor)}if(event.key==='Escape'){editor.hidden=true;add.hidden=false}});
+     editor.append(input,save,cancel);
+     name.append(add,editor);
     }
    }
    row.append(avatar,name);
