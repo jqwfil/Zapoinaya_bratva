@@ -207,8 +207,9 @@ body.dark .member-demote{background:#403829;border-color:#705b35;color:#e7c779}
 .comment-time{font-size:10px;color:#9aa3ad}
 .comment-body{font-size:12px;color:#555;overflow-wrap:anywhere;margin-top:4px;white-space:pre-wrap}
 .comment-actions,.comment-reply-actions{display:flex;gap:14px;align-items:center;margin-top:4px}
-.comment-replies{margin:7px 0 0 14px;padding-left:10px;border-left:2px solid #e7edf2}
-.comment-reply{padding:5px 0;font-size:12px}
+.comment-replies{position:relative;margin:8px 0 2px 16px;padding:0 0 0 13px;border-left:1px solid #dfe5eb}
+.comment-reply{position:relative;padding:6px 0;font-size:12px}
+.comment-reply::before{content:"";position:absolute;left:-14px;top:14px;width:9px;border-top:1px solid #dfe5eb}
 .comment-reply-line{overflow-wrap:anywhere;line-height:1.5}
 .comment-reply-line strong{display:block;color:#42648b;font-weight:700}
 .comment-reply-line span{display:block;color:#555;white-space:pre-wrap;margin-top:2px}
@@ -222,6 +223,7 @@ body.dark .member-demote{background:#403829;border-color:#705b35;color:#e7c779}
 body.dark .wall-file-picker,body.dark .wall-media-item{background:#242d38;border-color:#354252}
 body.dark .wall-file-button,body.dark .comment-attach-btn{background:#303d4b;border-color:#48596a;color:#c5d5e5}
 body.dark .comment-replies{border-color:#405164}
+body.dark .comment-reply::before{border-color:#405164}
 body.dark .comment-reply-line strong{color:#b9d1e8}
 body.dark .comment-reply-line span,body.dark .comment-body{color:#cbd5df}
 body.dark .reply-form input{background:#1d2630;color:#e4ebf3;border-color:#4b5a69}
@@ -818,8 +820,11 @@ function createCommentNode(comment){
  const replies=document.createElement('div');replies.className='comment-replies';
  const replyList=document.createElement('div');replyList.className='comment-replies-list';
  (comment.replies||[]).forEach(reply=>replyList.append(createReplyNode(reply)));
- const replyForm=makeReplyForm();replies.append(replyList,replyForm);
- main.append(header,body,media,actions,replies);row.append(main);
+ const replyForm=makeReplyForm();
+ if(replyList.childElementCount)replies.append(replyList);
+ main.append(header,body,media,actions);
+ if(replyList.childElementCount)main.append(replies);
+ main.append(replyForm);row.append(main);
  if(currentMemberIsAdmin)addDeleteControl(row,'Удалить');
  return row;
 }
