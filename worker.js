@@ -225,7 +225,7 @@ async function getCommunityAlbums(env, memberId = null) {
   };
 }
 
-const ALBUM_UPLOAD_CHUNK_SIZE = 900 * 1024;
+const ALBUM_UPLOAD_CHUNK_SIZE = 900000;
 const MAX_ALBUM_UPLOAD_BYTES = 100 * 1024 * 1024;
 const MAX_MEDIA_BYTES = 8 * 1024 * 1024;
 const MAX_MEDIA_PER_ITEM = 3;
