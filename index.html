@@ -33,12 +33,12 @@ body.registration-required{overflow:hidden}
 .join-avatar-controls .member-summary{margin:0}
 .join-status{min-height:20px;margin:8px 0 14px}
 .join-submit{width:100%;padding:12px;font-size:14px;font-weight:700}
-.admin-telegram-wrap{margin:8px 0 12px;padding:10px;border:1px solid #e3c4c9;border-radius:4px;background:#fff8f8}
-.admin-telegram-wrap input{width:100%;padding:10px;border:1px solid #d3d9de;border-radius:3px;margin:6px 0;font:13px Arial}
-.admin-telegram-wrap .member-summary{margin:0;color:#9a626c}
-body.dark .admin-telegram-wrap{background:#34272c;border-color:#65404a}
-body.dark .admin-telegram-wrap input{background:#1d2630;color:#e4ebf3;border-color:#4b5a69}
-body.dark .admin-telegram-wrap .member-summary{color:#d39ba4}
+.admin-telegram-wrap,.admin-invite-wrap{margin:8px 0 12px;padding:10px;border:1px solid #e3c4c9;border-radius:4px;background:#fff8f8}
+.admin-telegram-wrap input,.admin-invite-wrap input{width:100%;padding:10px;border:1px solid #d3d9de;border-radius:3px;margin:6px 0;font:13px Arial}
+.admin-telegram-wrap .member-summary,.admin-invite-wrap .member-summary{margin:0;color:#9a626c}
+body.dark .admin-telegram-wrap,body.dark .admin-invite-wrap{background:#34272c;border-color:#65404a}
+body.dark .admin-telegram-wrap input,body.dark .admin-invite-wrap input{background:#1d2630;color:#e4ebf3;border-color:#4b5a69}
+body.dark .admin-telegram-wrap .member-summary,body.dark .admin-invite-wrap .member-summary{color:#d39ba4}
 body:not(.is-admin) #newPost,
 body:not(.is-admin) .album-create,
 body:not(.is-admin) .album-upload,
@@ -302,6 +302,11 @@ body.dark .reply-form input{background:#1d2630;color:#e4ebf3;border-color:#4b5a6
 <input id="adminTelegram" type="url" maxlength="300" autocomplete="url" placeholder="https://t.me/название_канала">
 <div class="member-summary">Укажи ссылку на свой канал. Она будет кликабельной в списке администрации.</div>
 </div>
+<div id="adminInviteWrap" class="admin-invite-wrap" hidden>
+<label for="adminInviteCode">Персональный код администратора</label>
+<input id="adminInviteCode" type="password" maxlength="80" autocomplete="off" placeholder="Введи личный код">
+<div class="member-summary">Код подтверждает твои права администратора. Не публикуй его и не пересылай другим участникам.</div>
+</div>
 <label for="memberAvatar">Твой аватар</label>
 <div class="join-avatar-picker">
 <div class="join-avatar-preview" id="avatarPreview">🙂</div>
@@ -445,13 +450,20 @@ async function leaveCommunity(){
  }
 }
 function isReservedAdminName(name){
- const key=normalizedName(name).toLocaleLowerCase('ru');
+ const key=normalizedName(name).normalize('NFKC').toLocaleLowerCase('ru');
  return key==='готтэй ненормисов'||key==='оникс котова';
 }
+function isPreapprovedAdminName(name){
+ const key=normalizedName(name).normalize('NFKC').toLocaleLowerCase('ru');
+ return new Set(['борис романов','мейо ланмей','фел','авель ангелов','ян ангелов','ян хилл','кайн','мими','себастьян','кира','лина котьйо']).has(key);
+}
 function updateAdminTelegramVisibility(){
- const required=isReservedAdminName($('#memberName').value);
- $('#adminTelegramWrap').hidden=!required;
- if(!required)$('#adminTelegram').value='';
+ const telegramRequired=isReservedAdminName($('#memberName').value);
+ const inviteRequired=isPreapprovedAdminName($('#memberName').value);
+ $('#adminTelegramWrap').hidden=!telegramRequired;
+ $('#adminInviteWrap').hidden=!inviteRequired;
+ if(!telegramRequired)$('#adminTelegram').value='';
+ if(!inviteRequired)$('#adminInviteCode').value='';
 }
 async function verifyAdminSession(){
  let token='';try{token=localStorage.getItem('zb_admin_token')||''}catch(e){}
@@ -487,7 +499,7 @@ function openAdminLoginModal(){
  $('#memberName').value=saved;
  $('#adminTelegram').value=telegram;
  updateAdminTelegramVisibility();
- $('#adminTelegramWrap').hidden=false;
+ $('#adminInviteCode').value='';
  $('#memberAvatar').value='';
  selectedMemberAvatarFile=null;
  $('#avatarPreview').textContent='🙂';
@@ -501,6 +513,8 @@ function openJoinModal(){
  $('#memberName').value='';
  $('#adminTelegram').value='';
  $('#adminTelegramWrap').hidden=true;
+ $('#adminInviteCode').value='';
+ $('#adminInviteWrap').hidden=true;
  $('#memberAvatar').value='';
  selectedMemberAvatarFile=null;
  $('#avatarPreview').textContent='🙂';
@@ -667,18 +681,28 @@ async function registerMember(){
  try{
   const avatar=await prepareMemberAvatar(selectedMemberAvatarFile);
   const isAdminName=isReservedAdminName(name);
+  const isInviteAdmin=isPreapprovedAdminName(name);
   const telegramUrl=$('#adminTelegram').value.trim();
+  const adminInviteCode=$('#adminInviteCode').value.trim();
   const payload={name,avatar};
   if(isAdminName){
    if(!telegramUrl){$('#joinStatus').textContent='Для регистрации администратора укажи ссылку на Telegram-канал.';$('#adminTelegram').focus();return}
    payload.telegramUrl=telegramUrl;
   }
-  $('#joinStatus').textContent=isAdminName?'Сохраняем профиль администратора и ссылку на Telegram…':'Сохраняем профиль в общей базе…';
+  if(isInviteAdmin){
+   if(!adminInviteCode){$('#joinStatus').textContent='Введи персональный код администратора, который выдал владелец.';$('#adminInviteCode').focus();return}
+   payload.adminInviteCode=adminInviteCode;
+  }
+  $('#joinStatus').textContent=isInviteAdmin?'Проверяем персональный код администратора…':isAdminName?'Сохраняем профиль администратора и ссылку на Telegram…':'Сохраняем профиль в общей базе…';
   let response=await fetch('/api/members',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(payload)});
   let data=await response.json();
   if(!response.ok&&response.status===409&&isAdminName){
    $('#joinStatus').textContent='Проверяем ссылку в уже созданном профиле администратора…';
    response=await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({name,telegramUrl})});
+   data=await response.json();
+  }else if(!response.ok&&response.status===409&&isInviteAdmin){
+   $('#joinStatus').textContent='Проверяем вход в существующий профиль администратора…';
+   response=await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({name,adminInviteCode})});
    data=await response.json();
   }
   if(!response.ok)throw new Error(data.error||'Не удалось вступить в сообщество.');
