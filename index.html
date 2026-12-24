@@ -536,6 +536,78 @@ function applyAuthorIdentity(top,author){
  top.append(authorWrap);
 }
 
+function closeAdminProfile(){
+ const modal=$('#adminProfileModal');if(modal)modal.hidden=true;
+}
+function openAdminProfile(profile){
+ if(!profile||!profile.id)return;
+ const modal=$('#adminProfileModal'),root=$('#adminProfileContent');
+ root.textContent='';
+ const head=document.createElement('div');head.className='admin-profile-head';
+ if(profile.avatar){
+  const avatar=document.createElement('img');avatar.className='admin-profile-avatar';avatar.src=profile.avatar;avatar.alt='Аватар '+(profile.name||'администратора');head.append(avatar);
+ }else{
+  const avatar=document.createElement('div');avatar.className='admin-profile-avatar admin-profile-avatar-fallback';avatar.textContent=(profile.name||'?').trim().slice(0,1).toUpperCase();head.append(avatar);
+ }
+ const identity=document.createElement('div');
+ const name=document.createElement('div');name.className='admin-profile-name';name.textContent=profile.name||'Администратор';
+ const role=document.createElement('div');role.className='admin-profile-role';role.textContent=profile.role||(profile.isOwner?'Владелец':'Администратор');
+ identity.append(name,role);head.append(identity);root.append(head);
+ const bioSection=document.createElement('section');bioSection.className='admin-profile-section';
+ const bioLabel=document.createElement('div');bioLabel.className='admin-profile-label';bioLabel.textContent='О себе';
+ const bio=document.createElement('div');bio.className='admin-profile-bio';bio.textContent=profile.bio||'';
+ if(!profile.bio){bio.classList.add('admin-profile-empty');bio.textContent='Пока ничего не указано.'}
+ bioSection.append(bioLabel,bio);root.append(bioSection);
+ const channelSection=document.createElement('section');channelSection.className='admin-profile-section';
+ const channelLabel=document.createElement('div');channelLabel.className='admin-profile-label';channelLabel.textContent='Telegram';
+ if(profile.telegramUrl){
+  const link=document.createElement('a');link.className='admin-profile-telegram';link.href=profile.telegramUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Открыть Telegram-канал ↗';channelSection.append(channelLabel,link);
+ }else{
+  const empty=document.createElement('div');empty.className='admin-profile-empty';empty.textContent='Telegram-канал не добавлен.';channelSection.append(channelLabel,empty);
+ }
+ root.append(channelSection);
+ const canEdit=currentMemberIsAdmin&&profile.id===currentMemberId();
+ if(canEdit){
+  const editor=document.createElement('section');editor.className='admin-profile-edit';
+  const editLabel=document.createElement('div');editLabel.className='admin-profile-label';editLabel.textContent='Редактирование профиля';
+  const aboutLabel=document.createElement('label');aboutLabel.textContent='О себе';
+  const aboutInput=document.createElement('textarea');aboutInput.maxLength=500;aboutInput.placeholder='Расскажи немного о себе…';aboutInput.value=profile.bio||'';
+  const count=document.createElement('div');count.className='admin-profile-status';count.textContent=aboutInput.value.length+'/500 символов';
+  aboutInput.addEventListener('input',()=>{count.textContent=aboutInput.value.length+'/500 символов'});
+  const tgLabel=document.createElement('label');tgLabel.textContent='Ссылка на Telegram-канал';
+  const tgInput=document.createElement('input');tgInput.type='url';tgInput.maxLength=300;tgInput.placeholder='https://t.me/название_канала';tgInput.value=profile.telegramUrl||'';
+  const actions=document.createElement('div');actions.className='admin-profile-edit-actions';
+  const save=document.createElement('button');save.type='button';save.className='admin-profile-save';save.textContent='Сохранить изменения';
+  const remove=document.createElement('button');remove.type='button';remove.className='admin-profile-remove-link';remove.textContent='Убрать Telegram';remove.disabled=!profile.telegramUrl;
+  const status=document.createElement('div');status.className='admin-profile-status';status.setAttribute('role','status');
+  save.addEventListener('click',()=>saveAdminProfileChanges(profile,aboutInput,tgInput,save,remove,status));
+  remove.addEventListener('click',async()=>{tgInput.value='';await saveAdminProfileChanges(profile,aboutInput,tgInput,save,remove,status)});
+  actions.append(save,remove);editor.append(editLabel,aboutLabel,aboutInput,count,tgLabel,tgInput,actions,status);root.append(editor);
+ }
+ modal.hidden=false;
+}
+async function saveAdminProfileChanges(profile,aboutInput,tgInput,saveButton,removeButton,status){
+ if(!currentMemberIsAdmin||profile.id!==currentMemberId())return;
+ let token='';try{token=localStorage.getItem('zb_admin_token')||''}catch(e){}
+ if(!token){status.textContent='Административная сессия не найдена. Войди снова.';return}
+ const bio=aboutInput.value.trim(),telegramUrl=tgInput.value.trim();
+ if(bio.length>500){status.textContent='Описание не должно превышать 500 символов.';return}
+ if(telegramUrl&&!/^https:\/\/(t\.me|telegram\.me)\//i.test(telegramUrl)){status.textContent='Используй ссылку вида https://t.me/название_канала.';tgInput.focus();return}
+ saveButton.disabled=true;removeButton.disabled=true;status.textContent='Сохраняем профиль…';
+ try{
+  const response=await fetch('/api/admin/profile',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token,bio,telegramUrl})});
+  const data=await response.json();
+  if(response.status===401||response.status===403)throw new Error(data.error||'Административная сессия недействительна.');
+  if(!response.ok)throw new Error(data.error||'Не удалось сохранить профиль.');
+  Object.assign(profile,{bio:data.profile.bio,telegramUrl:data.profile.telegramUrl});
+  await loadMembers();
+  const updated=adminProfiles[normalizedName(profile.name)]||profile;
+  openAdminProfile(updated);
+ }catch(error){status.textContent=error.message||'Не удалось сохранить профиль.';saveButton.disabled=false;removeButton.disabled=!tgInput.value.trim()}
+}
+$('#adminProfileClose').addEventListener('click',closeAdminProfile);
+$('#adminProfileModal').addEventListener('click',event=>{if(event.target===$('#adminProfileModal'))closeAdminProfile()});
+document.addEventListener('keydown',event=>{if(event.key==='Escape')closeAdminProfile()});
 let selectedMemberAvatarFile=null;
 function refreshJoinButton(){
  let saved='',role='member';try{saved=localStorage.getItem('zb_member_name')||'';role=localStorage.getItem('zb_member_role')||'member'}catch(e){}
