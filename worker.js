@@ -250,9 +250,9 @@ const MAX_MEDIA_BYTES = 8 * 1024 * 1024;
 const MAX_MEDIA_PER_ITEM = 3;
 const MEDIA_CHUNK_CHARS = 1200000;
 const ALLOWED_MEDIA_TYPES = new Set([
-  "image/jpeg", "image/png", "image/webp", "image/gif",
+  "image/jpeg", "image/png", "image/webp", "image/gif", "image/avif",
   "video/mp4", "video/webm", "video/quicktime",
-  "audio/mpeg", "audio/mp3", "audio/mp4", "audio/aac",
+  "audio/mpeg", "audio/mp3", "audio/mp4", "audio/x-m4a", "audio/aac",
   "audio/wav", "audio/x-wav", "audio/ogg", "audio/webm", "audio/flac"
 ]);
 
@@ -458,7 +458,7 @@ export default {
         return json({ error: "Владельца сообщества может исключить только владелец." }, 403);
       }
       try {
-        const mediaRows = await env.DB.prepare("SELECT id FROM media_files WHERE uploader_id = ?").bind(targetId).all();
+        const mediaRows = await env.DB.prepare("SELECT id FROM media_files WHERE uploader_id = ? AND NOT EXISTS (SELECT 1 FROM post_attachments WHERE media_id = media_files.id) AND NOT EXISTS (SELECT 1 FROM comment_attachments WHERE media_id = media_files.id)").bind(targetId).all();
         const mediaIds = (mediaRows.results || []).map(row => row.id);
         await env.DB.batch([
           env.DB.prepare("UPDATE community_posts SET likes_count = MAX(0, likes_count - (SELECT COUNT(*) FROM post_likes WHERE post_id = community_posts.id AND member_id = ?)) WHERE id IN (SELECT post_id FROM post_likes WHERE member_id = ?)").bind(targetId, targetId),
@@ -647,12 +647,13 @@ export default {
       const kind = payload?.kind === "ideas" ? "ideas" : payload?.kind === "entries" ? "entries" : null;
       const message = typeof payload?.message === "string" ? payload.message.trim() : "";
       if (!kind) return json({ error: "Выбери тип публикации." }, 400);
-      if (!message || message.length > 5000) return json({ error: "Текст публикации должен содержать от 1 до 5000 символов." }, 400);
-      const id = crypto.randomUUID();
-      const createdAt = new Date().toISOString();
+      if (message.length > 5000) return json({ error: "Текст публикации не должен превышать 5000 символов." }, 400);
       let mediaIds = [];
       try { mediaIds = await validateOwnedMedia(env, payload?.mediaIds || [], admin.id); }
       catch (error) { return json({ error: error.message }, 400); }
+      if (!message && !mediaIds.length) return json({ error: "Добавь текст или прикрепи файл." }, 400);
+      const id = crypto.randomUUID();
+      const createdAt = new Date().toISOString();
       try {
         await env.DB.batch([
           env.DB.prepare(
@@ -691,12 +692,13 @@ export default {
       const postId = typeof payload?.postId === "string" ? payload.postId : "";
       const body = typeof payload?.body === "string" ? payload.body.trim() : "";
       if (!postId || postId.length > 100) return json({ error: "Запись не найдена." }, 400);
-      if (!body || body.length > 500) return json({ error: "Комментарий должен содержать от 1 до 500 символов." }, 400);
+      if (body.length > 500) return json({ error: "Комментарий не должен превышать 500 символов." }, 400);
       const post = await env.DB.prepare("SELECT id FROM community_posts WHERE id = ?").bind(postId).first();
       if (!post) return json({ error: "Эта запись уже удалена." }, 404);
       let mediaIds = [];
       try { mediaIds = await validateOwnedMedia(env, payload?.mediaIds || [], member.id); }
       catch (error) { return json({ error: error.message }, 400); }
+      if (!body && !mediaIds.length) return json({ error: "Напиши комментарий или прикрепи файл." }, 400);
       const id = crypto.randomUUID();
       const createdAt = new Date().toISOString();
       try {
