@@ -10,7 +10,7 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
 async function getMembers(env) {
   const [rows, total] = await Promise.all([
     env.DB.prepare(
-      "SELECT name, created_at, CASE WHEN id IN ('admin-gotteya','admin-onyx') THEN 1 ELSE 0 END AS isAdmin FROM members ORDER BY CASE WHEN id IN ('admin-gotteya','admin-onyx') THEN 0 ELSE 1 END, created_at DESC LIMIT 200"
+      "SELECT name, created_at, avatar, CASE WHEN id IN ('admin-gotteya','admin-onyx') THEN 1 ELSE 0 END AS isAdmin FROM members ORDER BY CASE WHEN id IN ('admin-gotteya','admin-onyx') THEN 0 ELSE 1 END, created_at DESC LIMIT 200"
     ).all(),
     env.DB.prepare("SELECT COUNT(*) AS count FROM members").first()
   ]);
@@ -51,6 +51,14 @@ export default {
           }, 400);
         }
 
+        const avatar = typeof payload?.avatar === "string" && payload.avatar ? payload.avatar : null;
+        if (avatar && (
+          avatar.length > 120000 ||
+          !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(avatar)
+        )) {
+          return json({ error: "Аватар должен быть JPG и не превышать допустимый размер." }, 400);
+        }
+
         const nameKey = name.toLowerCase().replace(/\s+/gu, " ");
         const reserved = new Set(["готтэй ненормисов", "оникс котова"]);
         if (reserved.has(nameKey)) {
@@ -59,8 +67,8 @@ export default {
 
         try {
           await env.DB.prepare(
-            "INSERT INTO members (id, name, name_key) VALUES (?, ?, ?)"
-          ).bind(crypto.randomUUID(), name, nameKey).run();
+            "INSERT INTO members (id, name, name_key, avatar) VALUES (?, ?, ?, ?)"
+          ).bind(crypto.randomUUID(), name, nameKey, avatar).run();
         } catch (error) {
           const message = String(error?.message || error);
           if (/unique|constraint/i.test(message)) {
@@ -72,7 +80,7 @@ export default {
         const result = await getMembers(env);
         return json({
           success: true,
-          member: { name },
+          member: { id: (await env.DB.prepare("SELECT id FROM members WHERE name_key = ?").bind(nameKey).first())?.id, name, avatar },
           members: result.members,
           count: result.count
         }, 201);
