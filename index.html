@@ -226,6 +226,16 @@ body.dark .member-demote{background:#403829;border-color:#705b35;color:#e7c779}
 .wall-media-item audio{display:block;width:100%;max-width:100%;margin:12px 0}
 .wall-media-item a{display:block;color:#42648b;font-size:12px;overflow-wrap:anywhere;padding:10px}
 .wall-media-filename{font-size:10px;color:#8794a2;margin-top:5px;overflow-wrap:anywhere}
+
+.comment-avatar{width:30px;height:30px;flex:0 0 30px;display:grid;place-items:center;overflow:hidden;border-radius:50%;background:#dce5ed;color:#55718f;font-size:12px;font-weight:700;line-height:1;border:1px solid #d2dbe4}
+.comment-avatar img{display:block;width:100%;height:100%;object-fit:cover}
+.comment-avatar-fallback{background:#dce5ed;color:#55718f}
+.comment-avatar-small{width:25px;height:25px;flex-basis:25px;font-size:10px}
+.comment-reply{padding-left:0}
+.comment-reply .comment-avatar{position:absolute;left:0;top:6px}
+.album-comment .comment-avatar{margin-top:1px}
+body.dark .comment-avatar,body.dark .comment-avatar-fallback{background:#344457;color:#d4e2f1;border-color:#48596a}
+
 .comment-main{min-width:0;width:100%}
 .comment-header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .comment-time{font-size:10px;color:#9aa3ad}
@@ -234,7 +244,7 @@ body.dark .member-demote{background:#403829;border-color:#705b35;color:#e7c779}
 .comment-replies{position:relative;margin:8px 0 2px 16px;padding:0 0 0 13px;border-left:1px solid #dfe5eb}
 .comment-reply{position:relative;padding:6px 0;font-size:12px}
 .comment-reply::before{content:"";position:absolute;left:-14px;top:14px;width:9px;border-top:1px solid #dfe5eb}
-.comment-reply-line{overflow-wrap:anywhere;line-height:1.5}
+.comment-reply-line{overflow-wrap:anywhere;line-height:1.5;padding-left:31px;min-height:25px}
 .comment-reply-line strong{display:block;color:#42648b;font-weight:700}
 .comment-reply-line span{display:block;color:#555;white-space:pre-wrap;margin-top:2px}
 .reply-form{display:flex;gap:6px;margin:6px 0 5px}
@@ -1427,9 +1437,25 @@ function makeReplyForm(){
  const send=document.createElement('button');send.type='button';send.className='comment-reply-send';send.textContent='Ответить';
  form.append(input,send);return form;
 }
+function createCommentAvatar(avatarUrl,authorName,size='normal'){
+ const avatar=document.createElement('div');
+ avatar.className='comment-avatar'+(size==='small'?' comment-avatar-small':'');
+ const fallback=()=>{
+  avatar.textContent=(String(authorName||'?').trim().replace(/^@/,'').slice(0,1)||'?').toUpperCase();
+  avatar.classList.add('comment-avatar-fallback');
+ };
+ if(avatarUrl){
+  const image=document.createElement('img');image.src=avatarUrl;image.alt='Аватар '+(authorName||'участника');
+  image.loading='lazy';
+  image.addEventListener('error',()=>{avatar.textContent='';fallback()},{once:true});
+  avatar.append(image);
+ }else fallback();
+ return avatar;
+}
 function createReplyNode(reply){
  const row=document.createElement('div');row.className='comment-reply';row.dataset.replyId=reply.id;
  row.dataset.commentId=reply.commentId||'';
+ const avatar=createCommentAvatar(reply.authorAvatar,reply.authorName,'small');
  const line=document.createElement('div');line.className='comment-reply-line';
  const author=document.createElement('strong');decorateCommentAuthor(author,reply.authorName||'Участник');
  const body=document.createElement('span');body.textContent=reply.body||'';
@@ -1438,7 +1464,7 @@ function createReplyNode(reply){
  const like=makeLikeButton('reply-like-btn',!!reply.likedByMe,reply.likesCount||0);like.dataset.replyId=reply.id;
  const answer=document.createElement('button');answer.type='button';answer.className='post-action comment-reply-toggle';answer.textContent='Ответить';
  actions.append(like,answer);
- row.append(line,actions);
+ row.append(avatar,line,actions);
  const children=Array.isArray(reply.replies)?reply.replies:[];
  if(children.length){
   const nested=document.createElement('div');nested.className='comment-replies comment-reply-children';
@@ -1451,6 +1477,7 @@ function createReplyNode(reply){
 }
 function createCommentNode(comment){
  const row=document.createElement('div');row.className='comment';row.dataset.commentId=comment.id;
+ const avatar=createCommentAvatar(comment.authorAvatar,comment.authorName);
  const main=document.createElement('div');main.className='comment-main';
  const header=document.createElement('div');header.className='comment-header';
  const author=document.createElement('b');decorateCommentAuthor(author,comment.authorName||'Участник');
@@ -1469,7 +1496,7 @@ function createCommentNode(comment){
  if(replyList.childElementCount)replies.append(replyList);
  main.append(header,body,media,actions);
  if(replyList.childElementCount)main.append(replies);
- main.append(replyForm);row.append(main);
+ main.append(replyForm);row.append(avatar,main);
  if(currentMemberIsAdmin)addDeleteControl(row,'Удалить');
  return row;
 }
@@ -1822,6 +1849,7 @@ function makeAlbumMediaElement(item,className='album-media'){
 }
 function makeAlbumCommentRow(item,comment,onChanged){
  const row=document.createElement('div');row.className='album-comment';row.dataset.commentId=comment.id;
+ const avatar=createCommentAvatar(comment.authorAvatar,comment.author||'Участник');
  const main=document.createElement('div');main.className='album-comment-main';
  const header=document.createElement('div');header.className='album-comment-header';
  const author=document.createElement('b');decorateCommentAuthor(author,comment.author||'Участник');
@@ -1855,7 +1883,7 @@ function makeAlbumCommentRow(item,comment,onChanged){
  const replyForm=makeReplyForm();
  main.append(header,body,actions);
  if(replyList.childElementCount)main.append(replies);
- main.append(replyForm);row.append(main);
+ main.append(replyForm);row.append(avatar,main);
  if(currentMemberIsAdmin){
   const remove=document.createElement('button');remove.type='button';remove.className='delete-control';remove.textContent='🗑 Удалить';
   remove.onclick=async()=>{if(!currentMemberIsAdmin)return;if(!confirm('Удалить этот комментарий вместе со всеми ответами?'))return;remove.disabled=true;try{await albumPost('/api/albums/item/comment/delete',{commentId:comment.id});await onChanged()}catch(err){remove.disabled=false;alert(err.message||'Не удалось удалить комментарий.')}};
