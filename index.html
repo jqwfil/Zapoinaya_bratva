@@ -652,7 +652,7 @@ let activePhotoPostUrl='';
 function updatePostPhotoViewer(data){
  const root=$('#postPhotoViewerPost');
  if(!root||!data)return;
- root.dataset.postId=data.id;
+ root.dataset.postId=data.id;root._postData=data;
  const author=$('#postPhotoViewerAuthor');author.textContent='';decorateCommentAuthor(author,data.authorName||'Участник');
  const date=$('#postPhotoViewerDate');
  const created=data.createdAt?new Date(data.createdAt):null;
@@ -1375,7 +1375,7 @@ function makeMediaGallery(attachments,extraClass='',postData=null){
   else if(file.mimeType?.startsWith('video/')){media=document.createElement('video');media.src=url;media.controls=true;media.preload='metadata';item.append(media)}
   else if(file.mimeType?.startsWith('audio/')){media=document.createElement('audio');media.src=url;media.controls=true;media.preload='metadata';item.append(media)}
   else{const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.textContent=isPostAttachmentGallery?'📎 Открыть файл':'📎 '+(file.fileName||'Открыть файл');item.append(link)}
-  if(media)addMediaViewerButton(item,url,file.mimeType,file.fileName||'Медиа',media,postData&&file.mimeType?.startsWith('image/')?()=>openPostPhotoViewer(postData,url,file.fileName||'Изображение'):null);
+  if(media)addMediaViewerButton(item,url,file.mimeType,file.fileName||'Медиа',media,postData&&file.mimeType?.startsWith('image/')?()=>openPostPhotoViewer(list.closest('.post')?._postData||postData,url,file.fileName||'Изображение'):null);
   if(file.fileName&&!isPostAttachmentGallery){const caption=document.createElement('div');caption.className='wall-media-filename';caption.textContent=file.fileName;item.append(caption)}
   list.append(item);
  });
@@ -1448,7 +1448,7 @@ function createCommentNode(comment){
  return row;
 }
 function createPostCard(data){
- const el=document.createElement('article');el.className='post';el.dataset.postId=data.id;el.dataset.postKind=data.kind;
+ const el=document.createElement('article');el.className='post';el.dataset.postId=data.id;el.dataset.postKind=data.kind;el._postData=data;
  const top=document.createElement('div');top.className='posttop';const mini=document.createElement('div');mini.className='mini';mini.textContent='🙂';
  top.append(mini,document.createTextNode(data.authorName||'Участник'));applyAuthorIdentity(top,data.authorName||'Участник');
  const time=document.createElement('span');time.className='posttime';time.textContent=data.createdAt?new Date(data.createdAt).toLocaleString('ru-RU'):'недавно';top.append(time);
@@ -1619,27 +1619,51 @@ async function submitCommentReply(node,input,button){
 }
 async function togglePostLike(button){
  if(!requireMembershipForInteraction())return;const post=button.closest('.post');if(!post?.dataset.postId)return;
- const token=currentProfileToken();button.disabled=true;
+ const postId=post.dataset.postId,token=currentProfileToken();button.disabled=true;
  try{
-  const response=await fetch('/api/posts/like',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token,postId:post.dataset.postId})});
+  const response=await fetch('/api/posts/like',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token,postId})});
   const data=await response.json();if(response.status===401){clearLocalMembership();openJoinModal();$('#joinStatus').textContent='Сессия закончилась. Вступи в сообщество снова, чтобы ставить лайки.';return}
-  if(!response.ok)throw new Error(data.error||'Не удалось поставить лайк.');button.textContent=(data.liked?'♥ ':'♡ ')+(data.likesCount||0);button.classList.toggle('liked',!!data.liked);
+  if(!response.ok)throw new Error(data.error||'Не удалось поставить лайк.');
+  const liked=!!data.liked,count=Number(data.likesCount)||0;
+  document.querySelectorAll('.like-btn').forEach(node=>{
+   if(node.closest('.post')?.dataset.postId===postId){node.textContent=(liked?'♥ ':'♡ ')+count;node.classList.toggle('liked',liked)}
+  });
+  document.querySelectorAll('.post[data-post-id]').forEach(node=>{
+   if(node.dataset.postId===postId&&node._postData){node._postData.likedByMe=liked;node._postData.likesCount=count}
+  });
  }catch(error){alert(error.message||'Не удалось поставить лайк.')}finally{button.disabled=false}
 }
 async function toggleCommentLike(button){
- if(!requireMembershipForInteraction())return;const token=currentProfileToken();button.disabled=true;
+ if(!requireMembershipForInteraction())return;const commentId=button.dataset.commentId,token=currentProfileToken();button.disabled=true;
  try{
-  const response=await fetch('/api/posts/comment/like',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token,commentId:button.dataset.commentId})});
+  const response=await fetch('/api/posts/comment/like',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token,commentId})});
   const data=await response.json();if(response.status===401){clearLocalMembership();openJoinModal();return}
-  if(!response.ok)throw new Error(data.error||'Не удалось поставить лайк комментарию.');button.textContent=(data.liked?'♥ ':'♡ ')+(data.likesCount||0);button.classList.toggle('liked',!!data.liked);
+  if(!response.ok)throw new Error(data.error||'Не удалось поставить лайк комментарию.');
+  const liked=!!data.liked,count=Number(data.likesCount)||0;
+  document.querySelectorAll('.comment-like-btn').forEach(node=>{if(node.dataset.commentId===commentId){node.textContent=(liked?'♥ ':'♡ ')+count;node.classList.toggle('liked',liked)}});
+  document.querySelectorAll('.post[data-post-id]').forEach(post=>{
+   (post._postData?.comments||[]).forEach(comment=>{if(comment.id===commentId){comment.likedByMe=liked;comment.likesCount=count}});
+  });
  }catch(error){alert(error.message||'Не удалось поставить лайк комментарию.')}finally{button.disabled=false}
 }
+function updateReplyLikeInTree(replies,replyId,liked,likesCount){
+ for(const reply of replies||[]){
+  if(reply.id===replyId){reply.likedByMe=liked;reply.likesCount=likesCount;return true}
+  if(updateReplyLikeInTree(reply.replies,replyId,liked,likesCount))return true;
+ }
+ return false;
+}
 async function toggleReplyLike(button){
- if(!requireMembershipForInteraction())return;const token=currentProfileToken();button.disabled=true;
+ if(!requireMembershipForInteraction())return;const replyId=button.dataset.replyId,token=currentProfileToken();button.disabled=true;
  try{
-  const response=await fetch('/api/posts/reply/like',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token,replyId:button.dataset.replyId})});
+  const response=await fetch('/api/posts/reply/like',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token,replyId})});
   const data=await response.json();if(response.status===401){clearLocalMembership();openJoinModal();return}
-  if(!response.ok)throw new Error(data.error||'Не удалось поставить лайк ответу.');button.textContent=(data.liked?'♥ ':'♡ ')+(data.likesCount||0);button.classList.toggle('liked',!!data.liked);
+  if(!response.ok)throw new Error(data.error||'Не удалось поставить лайк ответу.');
+  const liked=!!data.liked,count=Number(data.likesCount)||0;
+  document.querySelectorAll('.reply-like-btn').forEach(node=>{if(node.dataset.replyId===replyId){node.textContent=(liked?'♥ ':'♡ ')+count;node.classList.toggle('liked',liked)}});
+  document.querySelectorAll('.post[data-post-id]').forEach(post=>{
+   (post._postData?.comments||[]).forEach(comment=>updateReplyLikeInTree(comment.replies,replyId,liked,count));
+  });
  }catch(error){alert(error.message||'Не удалось поставить лайк ответу.')}finally{button.disabled=false}
 }
 document.addEventListener('click',e=>{
