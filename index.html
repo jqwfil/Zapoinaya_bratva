@@ -356,9 +356,17 @@ function applyAuthorIdentity(top,author){
 let selectedMemberAvatarFile=null;
 function refreshJoinButton(){
  let saved='',role='member';try{saved=localStorage.getItem('zb_member_name')||'';role=localStorage.getItem('zb_member_role')||'member'}catch(e){}
- $('#join').textContent=saved?'↪ Покинуть группу':'＋ Подписаться';
- $('#join').title=saved?'Удалить свой аккаунт из сообщества ('+saved+')':'Вступить в сообщество';
- $('#join').classList.toggle('leave-group',!!saved);
+ if(saved&&role==='owner'){
+  $('#join').textContent='★ Владелец';
+  $('#join').title='Владелец сообщества';
+  $('#join').disabled=true;
+  $('#join').classList.remove('leave-group');
+ }else{
+  $('#join').disabled=false;
+  $('#join').textContent=saved?'↪ Покинуть группу':'＋ Подписаться';
+  $('#join').title=saved?'Удалить свой аккаунт из сообщества ('+saved+')':'Вступить в сообщество';
+  $('#join').classList.toggle('leave-group',!!saved);
+ }
 }
 async function leaveCommunity(){
  let id='',memberToken='',adminToken='';
@@ -670,7 +678,7 @@ loadMembers();
  refreshJoinButton();
  if(valid){
   let role='member';try{role=localStorage.getItem('zb_member_role')||'member'}catch(e){}
-  if(role==='admin'&&!adminActive)openAdminLoginModal();
+  if((role==='admin'||role==='owner')&&!adminActive)openAdminLoginModal();
  }else{
   document.body.classList.remove('registration-required','is-admin');
  }
