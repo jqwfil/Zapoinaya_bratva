@@ -1251,7 +1251,7 @@ function getAlbumMime(file){
 }
 async function uploadAlbumBlob(blob,albumId,metadata={},onProgress){
  const fileName=metadata.fileName||blob.name||'album-media';
- const mimeType=metadata.mimeType||blob.type||getAlbumMime(blob);
+ const mimeType=metadata.mimeType||blob.type||getAlbumMime({name:fileName,type:blob.type||''});
  if(!mimeType)throw new Error('Формат файла «'+fileName+'» не поддерживается.');
  if(!blob.size||blob.size>MAX_ALBUM_BYTES)throw new Error('Файл «'+fileName+'» должен быть не больше 100 МБ.');
  let started=null;
@@ -1298,27 +1298,29 @@ async function migrateLegacyAlbums(){
      }
     }
    }
-   let migrated=0,skipped=0;
+   let migrated=0,skipped=0;const skippedNames=[];
    for(const item of legacyItems){
     const album=sharedAlbums.find(x=>x.name.toLocaleLowerCase('ru')===String(item.album||'').toLocaleLowerCase('ru'));
-    if(!album){skipped++;continue}
+    if(!album){skipped++;skippedNames.push(item.name||'без названия');continue}
     const sourceLocalId=String(item.id||'');
     if((album.items||[]).some(x=>x.sourceLocalId===sourceLocalId)){continue}
-    if(!(item.blob instanceof Blob)){skipped++;continue}
+    if(!(item.blob instanceof Blob)||item.blob.size>MAX_ALBUM_BYTES){skipped++;skippedNames.push(item.name||'файл неподдерживаемого размера');continue}
     const legacyComments=(Array.isArray(item.comments)?item.comments:[]).map(comment=>({
      author:comment.author||'Участник',body:comment.body||'',at:comment.at?normalizeAlbumDate(comment.at):null
     }));
     const createdAt=normalizeAlbumDate(item.createdAt);
-    await uploadAlbumBlob(item.blob,album.id,{
-     fileName:item.name||'legacy-media',mimeType:item.type||item.blob.type||getAlbumMime(item.blob),
-     caption:item.caption||'',authorName:item.author||'Гость_Братвы',sourceLocalId,likesCount:Number(item.likes||0),
-     createdAt,legacyComments
-    });
-    migrated++;
+    try{
+     await uploadAlbumBlob(item.blob,album.id,{
+      fileName:item.name||'legacy-media',mimeType:item.type||item.blob.type||getAlbumMime({name:item.name||'',type:item.blob.type||''}),
+      caption:item.caption||'',authorName:item.author||'Гость_Братвы',sourceLocalId,likesCount:Number(item.likes||0),
+      createdAt,legacyComments
+     });
+     migrated++;
+    }catch(error){skipped++;skippedNames.push((item.name||'файл')+': '+(error.message||'ошибка загрузки'))}
    }
    if(migrated||allNames.length){sharedAlbums=await fetchSharedAlbums();renderAlbumCards();renderRecentAlbumPosts(sharedAlbums.flatMap(album=>(album.items||[]).map(item=>({...item,albumId:album.id,albumName:album.name}))))}
    albumMigrationChecked=true;
-   updateAlbumSyncStatus(skipped?'Старые альбомы перенесены. Некоторые файлы пропущены: проверьте форматы и размер до 100 МБ.':'Старые альбомы перенесены в общее хранилище. Теперь они видны всем участникам.');
+   updateAlbumSyncStatus(skipped?'Старые альбомы перенесены не полностью. Пропущено: '+skipped+'. '+skippedNames.slice(0,3).join(' · ')+' . Остальные материалы видны всем участникам.':'Старые альбомы перенесены в общее хранилище. Теперь они видны всем участникам.');
    return migrated>0;
   }catch(error){
    updateAlbumSyncStatus('Не удалось перенести часть старых альбомов: '+(error.message||error)+'. Обнови страницу после проверки соединения.');
