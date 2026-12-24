@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<rect width="64" height="64" fill="#111216"/>
+<g shape-rendering="crispEdges">
+  <!-- metal handle -->
+  <path fill="#d9deeb" d="M43 25h10v4h4v19h-4v5h-9v-5h5v-4h4V32h-4v-3h-6z"/>
+  <path fill="#858d9f" d="M48 30h5v3h3v11h-3v4h-5v-4h4V33h-4z"/>
+  <path fill="#252833" d="M49 33h5v10h-5z"/>
+  <!-- foamy head -->
+  <path fill="#fff1d2" d="M18 12h7v-3h13v3h5v5h5v8h-4v6H17v-4h-4v-9h5z"/>
+  <path fill="#f2d8af" d="M25 9h8v3h-8zm13 3h5v5h-5zm-20 8h-5v6h5v5h-3v8h-4V28h-3v-6h5v-4h5zm26 5h4v6h-4z"/>
+  <path fill="#fffaf0" d="M18 13h7v-3h8v3h-8v4h-7zm18 0h5v4h-5zm-15 7h9v3h-9zm-8 7h5v5h-5z"/>
+  <!-- beer body outline -->
+  <path fill="#dce1ec" d="M13 29h4v25h-4zm4-3h27v4H17zm27 4h4v23h-4zM17 54h27v4H17z"/>
+  <path fill="#8992a4" d="M17 26h27v2H17zm27 3h2v23h-2zm-27 25h27v3H17z"/>
+  <!-- beer -->
+  <path fill="#f2a000" d="M18 30h25v23H18z"/>
+  <path fill="#ffbf13" d="M19 30h6v22h-6z"/>
+  <path fill="#d97500" d="M37 30h6v23h-6z"/>
+  <path fill="#ffcf31" d="M25 33h4v16h-4zm8 4h3v11h-3z"/>
+  <path fill="#a94d00" d="M29 30h4v4h-4zm-7 12h3v5h-3zm13-6h3v4h-3z"/>
+  <!-- foam drips -->
+  <path fill="#fff1d2" d="M14 30h4v8h-4zm4 5h4v7h-4z"/>
+  <path fill="#e2c29a" d="M18 40h4v3h-4z"/>
+  <!-- glass highlights -->
+  <path fill="#fff7e6" d="M15 31h2v20h-2zm4 22h7v2h-7z"/>
+  <path fill="#fff0cf" d="M21 27h9v2h-9z"/>
+  <!-- bubbles -->
+  <path fill="#fff3c9" d="M29 36h2v2h-2zm8 6h2v2h-2zm-11 7h2v2h-2zm7-16h2v2h-2z"/>
+  <path fill="#ffdf68" d="M22 35h2v2h-2zm14 12h2v2h-2z"/>
+</g>
+</svg>
