@@ -111,7 +111,7 @@ async function getRequestMember(env, request, tokenOverride) {
 async function getWallPosts(env, memberId = null) {
   const postScope = "(SELECT id FROM community_posts ORDER BY created_at DESC LIMIT 100)";
   const [postsResult, commentsResult, postFilesResult, commentFilesResult, repliesResult] = await Promise.all([
-    env.DB.prepare("SELECT id, author_name, kind, message, created_at, likes_count FROM community_posts ORDER BY created_at DESC LIMIT 100").all(),
+    env.DB.prepare("SELECT id, author_name, kind, message, created_at, likes_count, views_count FROM community_posts ORDER BY created_at DESC LIMIT 100").all(),
     env.DB.prepare("SELECT id, post_id, author_name, body, created_at, likes_count FROM post_comments WHERE post_id IN " + postScope + " ORDER BY created_at ASC LIMIT 2000").all(),
     env.DB.prepare("SELECT pa.post_id, mf.id, mf.file_name, mf.mime_type, mf.size_bytes FROM post_attachments pa JOIN media_files mf ON mf.id = pa.media_id WHERE pa.post_id IN " + postScope + " ORDER BY pa.position ASC").all(),
     env.DB.prepare("SELECT ca.comment_id, mf.id, mf.file_name, mf.mime_type, mf.size_bytes FROM comment_attachments ca JOIN media_files mf ON mf.id = ca.media_id WHERE ca.comment_id IN (SELECT id FROM post_comments WHERE post_id IN " + postScope + ") ORDER BY ca.position ASC").all(),
@@ -165,6 +165,7 @@ async function getWallPosts(env, memberId = null) {
     posts: posts.map(post => ({
       id: post.id, authorName: post.author_name, kind: post.kind, message: post.message,
       createdAt: post.created_at, likesCount: Number(post.likes_count || 0), likedByMe: postLikesByMe.has(post.id),
+      viewsCount: Number(post.views_count || 0),
       attachments: postAttachments.get(post.id) || [], comments: commentsByPost.get(post.id) || []
     }))
   };
@@ -1203,6 +1204,34 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/posts/view") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные просмотра." }, 400); }
+      const postId = typeof payload?.postId === "string" ? payload.postId : "";
+      const sessionId = typeof payload?.sessionId === "string" ? payload.sessionId : "";
+      if (!postId || postId.length > 100) return json({ error: "Публикация не найдена." }, 400);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)) {
+        return json({ error: "Не удалось определить сессию просмотра." }, 400);
+      }
+      const post = await env.DB.prepare("SELECT id FROM community_posts WHERE id = ?").bind(postId).first();
+      if (!post) return json({ error: "Публикация не найдена." }, 404);
+      try {
+        const inserted = await env.DB.prepare(
+          "INSERT OR IGNORE INTO post_views (post_id, session_id, created_at) VALUES (?, ?, ?)"
+        ).bind(postId, sessionId, new Date().toISOString()).run();
+        const counted = Number(inserted.meta?.changes || 0) > 0;
+        if (counted) {
+          await env.DB.prepare("UPDATE community_posts SET views_count = views_count + 1 WHERE id = ?").bind(postId).run();
+        }
+        const updated = await env.DB.prepare("SELECT views_count FROM community_posts WHERE id = ?").bind(postId).first();
+        return json({ success: true, counted, viewsCount: Number(updated?.views_count || 0) });
+      } catch {
+        return json({ error: "Не удалось сохранить просмотр." }, 500);
+      }
+    }
+
     if (url.pathname === "/api/posts/create") {
       if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
       let payload;
@@ -1238,6 +1267,7 @@ export default {
             createdAt,
             likesCount: 0,
             likedByMe: false,
+            viewsCount: 0,
             attachments: [],
             comments: []
           },
