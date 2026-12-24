@@ -1,3 +1,5 @@
+ALTER TABLE post_comments ADD COLUMN likes_count INTEGER NOT NULL DEFAULT 0;
+
 CREATE TABLE IF NOT EXISTS media_files (
   id TEXT PRIMARY KEY,
   uploader_id TEXT NOT NULL,
