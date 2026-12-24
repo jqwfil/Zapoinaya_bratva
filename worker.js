@@ -423,10 +423,12 @@ export default {
           ]);
           liked = false;
         } else {
-          await env.DB.batch([
-            env.DB.prepare("INSERT OR IGNORE INTO post_likes (post_id, member_id, created_at) VALUES (?, ?, ?)").bind(postId, member.id, new Date().toISOString()),
-            env.DB.prepare("UPDATE community_posts SET likes_count = likes_count + 1 WHERE id = ?").bind(postId)
-          ]);
+          const inserted = await env.DB.prepare(
+            "INSERT OR IGNORE INTO post_likes (post_id, member_id, created_at) VALUES (?, ?, ?)"
+          ).bind(postId, member.id, new Date().toISOString()).run();
+          if (inserted.meta?.changes) {
+            await env.DB.prepare("UPDATE community_posts SET likes_count = likes_count + 1 WHERE id = ?").bind(postId).run();
+          }
           liked = true;
         }
         const updated = await env.DB.prepare("SELECT likes_count FROM community_posts WHERE id = ?").bind(postId).first();
