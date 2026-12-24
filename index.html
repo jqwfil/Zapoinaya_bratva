@@ -724,6 +724,26 @@ function renderMembers(data){
      name.append(add,editor);
     }
    }
+   if(member.id===currentMemberId()){
+    const edit=document.createElement('button');edit.type='button';edit.className='member-avatar-edit';edit.textContent='Сменить аватар';
+    const picker=document.createElement('input');picker.type='file';picker.accept='image/jpeg,image/png,image/webp';picker.style.display='none';
+    edit.addEventListener('click',()=>picker.click());
+    picker.addEventListener('change',async()=>{
+     const file=picker.files?.[0];if(!file)return;
+     edit.disabled=true;edit.textContent='Сохраняем…';
+     try{
+      const avatar=await prepareMemberAvatar(file);
+      const response=await fetch('/api/members/avatar',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json',...profileAuthHeaders()},body:JSON.stringify({avatar})});
+      const result=await response.json();
+      if(response.status===401){clearLocalMembership();openJoinModal();throw new Error(result.error||'Сессия закончилась. Войди снова.')}
+      if(!response.ok)throw new Error(result.error||'Не удалось изменить аватар.');
+      await loadMembers();
+      await loadPosts();
+     }catch(error){alert(error.message||'Не удалось изменить аватар.');if(edit.isConnected){edit.disabled=false;edit.textContent='Сменить аватар'}}
+     finally{picker.value=''}
+    });
+    name.append(edit,picker);
+   }
    row.append(avatar,name);
    if(currentMemberIsAdmin&&member.id!==currentMemberId()&&!member.isOwner){
     const actions=document.createElement('div');actions.className='member-actions';
