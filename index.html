@@ -1241,15 +1241,16 @@ async function uploadMediaFiles(files){
 }
 function makeMediaGallery(attachments,extraClass=''){
  const list=document.createElement('div');list.className='wall-media-gallery'+(extraClass?' '+extraClass:'');
+ const isPostAttachmentGallery=extraClass.split(/\s+/).includes('post-media-gallery');
  (attachments||[]).forEach(file=>{
   const url='/api/media/'+encodeURIComponent(file.id),item=document.createElement('div');item.className='wall-media-item';
   let media=null;
   if(file.mimeType?.startsWith('image/')){media=document.createElement('img');media.src=url;media.alt=file.fileName||'Изображение';media.loading='lazy';item.append(media)}
   else if(file.mimeType?.startsWith('video/')){media=document.createElement('video');media.src=url;media.controls=true;media.preload='metadata';item.append(media)}
   else if(file.mimeType?.startsWith('audio/')){media=document.createElement('audio');media.src=url;media.controls=true;media.preload='metadata';item.append(media)}
-  else{const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='📎 '+(file.fileName||'Открыть файл');item.append(link)}
+  else{const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.textContent=isPostAttachmentGallery?'📎 Открыть файл':'📎 '+(file.fileName||'Открыть файл');item.append(link)}
   if(media)addMediaViewerButton(item,url,file.mimeType,file.fileName||'Медиа',media);
-  if(file.fileName){const caption=document.createElement('div');caption.className='wall-media-filename';caption.textContent=file.fileName;item.append(caption)}
+  if(file.fileName&&!isPostAttachmentGallery){const caption=document.createElement('div');caption.className='wall-media-filename';caption.textContent=file.fileName;item.append(caption)}
   list.append(item);
  });
  if(!list.children.length)list.hidden=true;
