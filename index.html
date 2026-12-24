@@ -288,7 +288,7 @@ async function loadMembers(){
  }
 }
 async function registerMember(){
- const input=$('#memberName'),button=$('#joinSubmit'),name=input.value.trim().replace(/\\s+/g,' ');
+ const input=$('#memberName'),button=$('#joinSubmit'),name=input.value.trim().replace(/\s+/g,' ');
  if(!name){$('#joinStatus').textContent='Сначала введи имя или ник.';input.focus();return}
  button.disabled=true;button.textContent='Добавляем…';$('#joinStatus').textContent='Записываем тебя в список участников…';
  try{
