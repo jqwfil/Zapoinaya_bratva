@@ -172,7 +172,7 @@ async function getWallPosts(env, memberId = null) {
 
 
 async function getCommunityAlbums(env, memberId = null) {
-  const [albumsResult, itemsResult, commentsResult, likesResult] = await Promise.all([
+  const [albumsResult, itemsResult, commentsResult, likesResult, repliesResult, replyLikesResult] = await Promise.all([
     env.DB.prepare("SELECT id, name, created_at FROM community_albums ORDER BY created_at DESC, name COLLATE NOCASE").all(),
     env.DB.prepare(
       "SELECT ai.id, ai.album_id, ai.media_id, ai.caption, ai.author_name, ai.created_at, ai.likes_count, ai.source_local_id, mf.file_name, mf.mime_type, mf.size_bytes " +
@@ -184,8 +184,35 @@ async function getCommunityAlbums(env, memberId = null) {
     ).all(),
     memberId
       ? env.DB.prepare("SELECT item_id FROM album_item_likes WHERE member_id = ?").bind(memberId).all()
+      : Promise.resolve({ results: [] }),
+    env.DB.prepare(
+      "SELECT id, comment_id, author_id, author_name, body, created_at, likes_count FROM comment_replies " +
+      "WHERE comment_id IN (SELECT id FROM album_item_comments WHERE item_id IN (SELECT id FROM album_items)) " +
+      "ORDER BY created_at ASC LIMIT 24000"
+    ).all(),
+    memberId
+      ? env.DB.prepare(
+        "SELECT reply_id FROM reply_likes WHERE member_id = ? AND reply_id IN " +
+        "(SELECT id FROM comment_replies WHERE comment_id IN " +
+        "(SELECT id FROM album_item_comments WHERE item_id IN (SELECT id FROM album_items)))"
+      ).bind(memberId).all()
       : Promise.resolve({ results: [] })
   ]);
+  const repliesByComment = new Map();
+  const likedReplies = new Set((replyLikesResult.results || []).map(row => row.reply_id));
+  (repliesResult.results || []).forEach(reply => {
+    if (!repliesByComment.has(reply.comment_id)) repliesByComment.set(reply.comment_id, []);
+    repliesByComment.get(reply.comment_id).push({
+      id: reply.id,
+      commentId: reply.comment_id,
+      authorId: reply.author_id,
+      authorName: reply.author_name,
+      body: reply.body,
+      createdAt: reply.created_at,
+      likesCount: Number(reply.likes_count || 0),
+      likedByMe: likedReplies.has(reply.id)
+    });
+  });
   const commentsByItem = new Map();
   (commentsResult.results || []).forEach(comment => {
     if (!commentsByItem.has(comment.item_id)) commentsByItem.set(comment.item_id, []);
@@ -193,7 +220,8 @@ async function getCommunityAlbums(env, memberId = null) {
       id: comment.id,
       author: comment.author_name,
       body: comment.body,
-      at: comment.created_at
+      at: comment.created_at,
+      replies: repliesByComment.get(comment.id) || []
     });
   });
   const likedItems = new Set((likesResult.results || []).map(row => row.item_id));
@@ -750,6 +778,8 @@ export default {
           ...(pendingRows.results || []).map(row => row.id)
         ];
         await env.DB.batch([
+          env.DB.prepare("DELETE FROM reply_likes WHERE reply_id IN (SELECT id FROM comment_replies WHERE comment_id IN (SELECT id FROM album_item_comments WHERE item_id IN (SELECT id FROM album_items WHERE album_id = ?)))").bind(albumId),
+          env.DB.prepare("DELETE FROM comment_replies WHERE comment_id IN (SELECT id FROM album_item_comments WHERE item_id IN (SELECT id FROM album_items WHERE album_id = ?))").bind(albumId),
           env.DB.prepare("DELETE FROM album_item_likes WHERE item_id IN (SELECT id FROM album_items WHERE album_id = ?)").bind(albumId),
           env.DB.prepare("DELETE FROM album_item_comments WHERE item_id IN (SELECT id FROM album_items WHERE album_id = ?)").bind(albumId),
           env.DB.prepare("DELETE FROM album_items WHERE album_id = ?").bind(albumId),
@@ -945,6 +975,8 @@ export default {
       if (!item) return json({ error: "Файл уже удалён." }, 404);
       try {
         await env.DB.batch([
+          env.DB.prepare("DELETE FROM reply_likes WHERE reply_id IN (SELECT id FROM comment_replies WHERE comment_id IN (SELECT id FROM album_item_comments WHERE item_id = ?))").bind(itemId),
+          env.DB.prepare("DELETE FROM comment_replies WHERE comment_id IN (SELECT id FROM album_item_comments WHERE item_id = ?)").bind(itemId),
           env.DB.prepare("DELETE FROM album_item_likes WHERE item_id = ?").bind(itemId),
           env.DB.prepare("DELETE FROM album_item_comments WHERE item_id = ?").bind(itemId),
           env.DB.prepare("DELETE FROM album_items WHERE id = ?").bind(itemId)
@@ -1009,6 +1041,37 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/albums/item/comment/reply") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные ответа." }, 400); }
+      const member = await getRequestMember(env, request, payload?.token);
+      if (!member) return json({ error: "Чтобы отвечать, сначала вступи в сообщество." }, 401);
+      const commentId = typeof payload?.commentId === "string" ? payload.commentId : "";
+      const body = typeof payload?.body === "string" ? payload.body.trim() : "";
+      if (!commentId || commentId.length > 100) return json({ error: "Комментарий не найден." }, 400);
+      if (!body || body.length > 500) return json({ error: "Ответ должен содержать от 1 до 500 символов." }, 400);
+      const comment = await env.DB.prepare("SELECT id FROM album_item_comments WHERE id = ?").bind(commentId).first();
+      if (!comment) return json({ error: "Комментарий уже удалён." }, 404);
+      const id = crypto.randomUUID();
+      const createdAt = new Date().toISOString();
+      try {
+        await env.DB.prepare(
+          "INSERT INTO comment_replies (id, comment_id, author_id, author_name, body, created_at, likes_count) VALUES (?, ?, ?, ?, ?, ?, 0)"
+        ).bind(id, commentId, member.id, member.name, body, createdAt).run();
+        return json({
+          success: true,
+          reply: {
+            id, commentId, authorId: member.id, authorName: member.name, body,
+            createdAt, likesCount: 0, likedByMe: false
+          }
+        }, 201);
+      } catch {
+        return json({ error: "Не удалось сохранить ответ." }, 500);
+      }
+    }
+
     if (url.pathname === "/api/albums/item/comment/delete") {
       if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
       let payload;
@@ -1019,8 +1082,14 @@ export default {
       const commentId = typeof payload?.commentId === "string" ? payload.commentId : "";
       if (!commentId || commentId.length > 100) return json({ error: "Комментарий не найден." }, 400);
       try {
-        const result = await env.DB.prepare("DELETE FROM album_item_comments WHERE id = ?").bind(commentId).run();
-        return json({ success: true, deleted: Number(result.meta?.changes || 0) > 0 });
+        const comment = await env.DB.prepare("SELECT id FROM album_item_comments WHERE id = ?").bind(commentId).first();
+        if (!comment) return json({ error: "Комментарий уже удалён." }, 404);
+        await env.DB.batch([
+          env.DB.prepare("DELETE FROM reply_likes WHERE reply_id IN (SELECT id FROM comment_replies WHERE comment_id = ?)").bind(commentId),
+          env.DB.prepare("DELETE FROM comment_replies WHERE comment_id = ?").bind(commentId),
+          env.DB.prepare("DELETE FROM album_item_comments WHERE id = ?").bind(commentId)
+        ]);
+        return json({ success: true, deleted: true });
       } catch {
         return json({ error: "Не удалось удалить комментарий." }, 500);
       }
