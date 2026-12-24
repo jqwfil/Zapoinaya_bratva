@@ -24,6 +24,12 @@ footer{text-align:center;color:#9aa2ab;font-size:11px;padding:22px 0 35px}
 
 
 .member-list{display:grid;gap:8px;max-height:300px;overflow:auto}
+.member-group+.member-group{margin-top:16px;padding-top:14px;border-top:1px solid #e8ebef}
+.member-section-title{font-size:12px;font-weight:700;color:#58799b;margin-bottom:8px;letter-spacing:.2px}
+.member-list{max-height:220px}
+body.dark .member-group+.member-group{border-color:#354252}
+body.dark .member-section-title{color:#aac2dc}
+
 .member-row{display:flex;align-items:center;gap:9px;padding:7px 8px;background:#f7f8fa;border:1px solid #e8ebef;border-radius:4px;min-width:0}
 .member-avatar{width:34px;height:34px;flex:none;border-radius:50%;display:grid;place-items:center;background:#dce5ed;color:#42648b;font-weight:700;font-size:13px;overflow:hidden}
 .member-avatar img{width:100%;height:100%;object-fit:cover}
@@ -173,10 +179,17 @@ body.dark .album-delete{background:#39272d;border-color:#65404a;color:#ffabb5}
 <section class="card"><div class="cardhead">Немного статистики</div><div class="pad"><div class="stats"><div><b id="members">2</b><span>участников</span></div><div><b>32</b><span>идеи</span></div><div><b id="entries">86</b><span>записей</span></div></div></div></section>
 
 <section class="card" id="people">
-<div class="cardhead">Участники сообщества</div>
+<div class="cardhead">Лица сообщества</div>
 <div class="pad">
-<div class="member-summary" id="memberSummary">Загружаем список участников…</div>
-<div class="member-list" id="memberList"><div class="member-empty">Подключаемся к братве…</div></div>
+<div class="member-summary" id="memberSummary">Загружаем списки…</div>
+<div class="member-group">
+<div class="member-section-title">Администрация</div>
+<div class="member-list" id="adminList"><div class="member-empty">Загружаем администрацию…</div></div>
+</div>
+<div class="member-group">
+<div class="member-section-title">Участники</div>
+<div class="member-list" id="memberList"><div class="member-empty">Загружаем участников…</div></div>
+</div>
 <button type="button" class="btn member-join" id="joinPanel">＋ Вступить в сообщество</button>
 </div></section>
 
@@ -253,26 +266,36 @@ function openJoinModal(){
  $('#memberName').focus();
 }
 function renderMembers(data){
- const list=$('#memberList');list.textContent='';
  const members=Array.isArray(data.members)?data.members:[];
+ const admins=members.filter(member=>member.isAdmin===true);
+ const regular=members.filter(member=>member.isAdmin!==true);
  $('#members').textContent=String(data.count??members.length);
- $('#memberSummary').textContent=(data.count??members.length)+' участников в сообществе';
- if(!members.length){
-  const empty=document.createElement('div');empty.className='member-empty';empty.textContent='Пока здесь никого нет. Стань первым!';
-  list.append(empty);return;
- }
- members.slice(0,100).forEach(member=>{
-  const row=document.createElement('div');row.className='member-row';
-  const avatar=document.createElement('div');avatar.className='member-avatar';
-  const profile=adminProfiles[member.name];
-  if(profile){const img=document.createElement('img');img.src=profile.avatar;img.alt='';avatar.append(img)}
-  else avatar.textContent=(member.name||'?').trim().slice(0,1).toUpperCase();
-  const name=document.createElement('div');name.className='member-name';name.textContent=member.name;
-  if(profile){const role=document.createElement('span');role.className='member-admin';role.textContent='Администратор';name.append(role)}
-  row.append(avatar,name);list.append(row);
- });
+ $('#memberSummary').textContent=(data.count??members.length)+' человек в сообществе';
+ const draw=(selector,items,emptyText)=>{
+  const list=$(selector);list.textContent='';
+  if(!items.length){
+   const empty=document.createElement('div');empty.className='member-empty';empty.textContent=emptyText;list.append(empty);return;
+  }
+  items.forEach(member=>{
+   const row=document.createElement('div');row.className='member-row';
+   const avatar=document.createElement('div');avatar.className='member-avatar';
+   const profile=member.isAdmin?adminProfiles[member.name]:null;
+   if(profile){
+    const img=document.createElement('img');img.src=profile.avatar;img.alt='Аватар '+member.name;avatar.append(img);
+   }else{
+    avatar.textContent=(member.name||'?').trim().slice(0,1).toUpperCase();
+   }
+   const name=document.createElement('div');name.className='member-name';name.textContent=member.name;
+   if(member.isAdmin){
+    const role=document.createElement('span');role.className='member-admin';role.textContent='Администратор';name.append(role);
+   }
+   row.append(avatar,name);list.append(row);
+  });
+ };
+ draw('#adminList',admins,'Администраторы будут показаны здесь.');
+ draw('#memberList',regular,'Пока никто не вступил. Стань первым!');
  if((data.count??members.length)>members.length){
-  const more=document.createElement('div');more.className='member-empty';more.textContent='Показаны последние '+members.length+' участников.';list.append(more);
+  const more=document.createElement('div');more.className='member-empty';more.textContent='Показаны последние '+members.length+' участников.';$('#memberList').append(more);
  }
 }
 async function loadMembers(){
