@@ -226,7 +226,7 @@ async function validateOwnedMedia(env, mediaIds, uploaderId) {
   if (ids.length !== mediaIds.length) throw new Error("Вложения содержат повторяющиеся или неверные идентификаторы.");
   const placeholders = ids.map(() => "?").join(",");
   const result = await env.DB.prepare(
-    "SELECT id FROM media_files WHERE uploader_id = ? AND id IN (" + placeholders + ")"
+    "SELECT id FROM media_files WHERE uploader_id = ? AND id IN (" + placeholders + ") AND NOT EXISTS (SELECT 1 FROM post_attachments WHERE media_id = media_files.id) AND NOT EXISTS (SELECT 1 FROM comment_attachments WHERE media_id = media_files.id)"
   ).bind(uploaderId, ...ids).all();
   const found = new Set((result.results || []).map(row => row.id));
   if (found.size !== ids.length) throw new Error("Одно из вложений не принадлежит твоему аккаунту или уже удалено.");
