@@ -210,8 +210,8 @@ body.dark .member-demote{background:#403829;border-color:#705b35;color:#e7c779}
 .comment-replies{margin:7px 0 0 14px;padding-left:10px;border-left:2px solid #e7edf2}
 .comment-reply{padding:5px 0;font-size:12px}
 .comment-reply-line{overflow-wrap:anywhere;line-height:1.5}
-.comment-reply-line strong{color:#42648b;font-weight:700}
-.comment-reply-line span{color:#555;white-space:pre-wrap}
+.comment-reply-line strong{display:block;color:#42648b;font-weight:700}
+.comment-reply-line span{display:block;color:#555;white-space:pre-wrap;margin-top:2px}
 .reply-form{display:flex;gap:6px;margin:6px 0 5px}
 .reply-form[hidden]{display:none}
 .reply-form input{flex:1;min-width:0;padding:7px 8px;border:1px solid #d9dfe5;border-radius:3px;font:12px Arial}
@@ -795,8 +795,8 @@ function makeReplyForm(){
 function createReplyNode(reply){
  const row=document.createElement('div');row.className='comment-reply';row.dataset.replyId=reply.id;
  const line=document.createElement('div');line.className='comment-reply-line';
- const author=document.createElement('strong');author.textContent='['+(reply.authorName||'Участник')+'],';
- const body=document.createElement('span');body.textContent=' '+(reply.body||'');
+ const author=document.createElement('strong');author.textContent=reply.authorName||'Участник';
+ const body=document.createElement('span');body.textContent=reply.body||'';
  line.append(author,body);
  const actions=document.createElement('div');actions.className='comment-reply-actions';
  const like=makeLikeButton('reply-like-btn',!!reply.likedByMe,reply.likesCount||0);like.dataset.replyId=reply.id;actions.append(like);
