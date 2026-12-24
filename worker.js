@@ -444,6 +444,62 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/members/name") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные нового ника." }, 400); }
+
+      const member = await getRequestMember(env, request, payload?.token);
+      if (!member) return json({ error: "Чтобы менять ник, сначала войди в свой профиль." }, 401);
+
+      const name = typeof payload?.name === "string"
+        ? payload.name.normalize("NFKC").trim().replace(/\\s+/gu, " ")
+        : "";
+      if (name.length < 2 || name.length > 28 || !/^[\\p{L}\\p{N}][\\p{L}\\p{N} _.-]{0,27}$/u.test(name)) {
+        return json({
+          error: "Ник должен содержать от 2 до 28 символов: буквы, цифры, пробел, точку, дефис или подчёркивание."
+        }, 400);
+      }
+
+      const nameKey = normalizeAdminName(name);
+      const oldName = member.name;
+      try {
+        const existingMember = await env.DB.prepare(
+          "SELECT id FROM members WHERE name_key = ? AND id <> ? LIMIT 1"
+        ).bind(nameKey, member.id).first();
+        if (existingMember) return json({ error: "Этот ник уже занят. Выбери другой." }, 409);
+
+        const reservedInvite = await env.DB.prepare(
+          "SELECT id FROM admin_invites WHERE name_key = ? AND (used_by_member_id IS NULL OR used_by_member_id <> ?) LIMIT 1"
+        ).bind(nameKey, member.id).first();
+        if (reservedInvite) return json({ error: "Этот ник зарезервирован для другого администратора. Выбери другой." }, 409);
+
+        await env.DB.batch([
+          env.DB.prepare("UPDATE members SET name = ?, name_key = ? WHERE id = ?").bind(name, nameKey, member.id),
+          env.DB.prepare("UPDATE admin_invites SET display_name = ? WHERE used_by_member_id = ?").bind(name, member.id),
+          env.DB.prepare("UPDATE community_posts SET author_name = ? WHERE author_id = ?").bind(name, member.id),
+          env.DB.prepare("UPDATE post_comments SET author_name = ? WHERE author_id = ?").bind(name, member.id),
+          env.DB.prepare("UPDATE comment_replies SET author_name = ? WHERE author_id = ?").bind(name, member.id),
+          env.DB.prepare("UPDATE album_item_comments SET author_name = ? WHERE author_id = ?").bind(name, member.id),
+          env.DB.prepare("UPDATE album_items SET author_name = ? WHERE author_name = ?").bind(name, oldName)
+        ]);
+        return json({
+          success: true,
+          member: {
+            id: member.id,
+            name,
+            role: member.role
+          }
+        });
+      } catch (error) {
+        if (/unique|constraint/i.test(String(error?.message || error))) {
+          return json({ error: "Этот ник уже занят или зарезервирован. Выбери другой." }, 409);
+        }
+        return json({ error: "Не удалось изменить ник. Попробуй ещё раз." }, 500);
+      }
+    }
+
     if (url.pathname === "/api/members/avatar") {
       if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
       let payload;
@@ -727,8 +783,11 @@ export default {
 
       const nameKey = normalizeAdminName(payload?.name);
       const invite = await env.DB.prepare(
-        "SELECT code_hash, used_by_member_id FROM admin_invites WHERE name_key = ? LIMIT 1"
-      ).bind(nameKey).first();
+        "SELECT i.code_hash, i.used_by_member_id FROM admin_invites i " +
+        "LEFT JOIN members m ON m.id = i.used_by_member_id " +
+        "WHERE i.name_key = ? OR (i.used_by_member_id IS NOT NULL AND m.name_key = ?) " +
+        "ORDER BY CASE WHEN m.name_key = ? THEN 0 ELSE 1 END LIMIT 1"
+      ).bind(nameKey, nameKey, nameKey).first();
 
       if (invite) {
         const inviteCode = typeof payload?.adminInviteCode === "string" ? payload.adminInviteCode.trim() : "";
@@ -757,16 +816,23 @@ export default {
       const adminIds = {
         "готтэй ненормисов": "admin-gotteya",
       };
-      const memberId = adminIds[nameKey];
       const telegramUrl = normalizeTelegramUrl(payload?.telegramUrl);
-      if (!memberId || !telegramUrl) {
-        return json({ error: "Укажи имя администратора и ссылку на его Telegram-канал." }, 400);
+      if (!telegramUrl) {
+        return json({ error: "Укажи ссылку на Telegram-канал, сохранённую в профиле владельца." }, 400);
       }
 
-      const member = await env.DB.prepare(
-        "SELECT id, name, avatar, telegram_url, role FROM members WHERE id = ? AND role IN ('admin', 'owner') LIMIT 1"
-      ).bind(memberId).first();
-      if (!member) return json({ error: "Профиль администратора ещё не зарегистрирован. Зарегистрируй его через форму вступления." }, 404);
+      let member = await env.DB.prepare(
+        "SELECT id, name, avatar, telegram_url, role FROM members WHERE name_key = ? AND role = 'owner' LIMIT 1"
+      ).bind(nameKey).first();
+      if (!member) {
+        const legacyOwnerId = adminIds[nameKey];
+        if (legacyOwnerId) {
+          member = await env.DB.prepare(
+            "SELECT id, name, avatar, telegram_url, role FROM members WHERE id = ? AND role IN ('admin', 'owner') LIMIT 1"
+          ).bind(legacyOwnerId).first();
+        }
+      }
+      if (!member) return json({ error: "Администратор с таким ником не найден. Проверь ник или используй персональный код." }, 404);
       if (!member.telegram_url || member.telegram_url !== telegramUrl) {
         return json({ error: "Ссылка не совпадает со ссылкой, сохранённой в профиле администратора." }, 403);
       }
