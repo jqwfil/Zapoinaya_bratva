@@ -1061,7 +1061,7 @@ $('#publish').onclick=async()=>{
 };
 
 // Community albums: media blobs and interactions are stored in IndexedDB on thisconst ALBUM_DB='zapoynaya_bratva_media', ALBUM_STORE='items';
-const ALBUM_CHUNK_BYTES=900*1024, MAX_ALBUM_BYTES=100*1024*1024;
+const ALBUM_CHUNK_BYTES=900000, MAX_ALBUM_BYTES=100*1024*1024;
 let albumDb=null, openedAlbum='', sharedAlbums=[], albumMigrationChecked=false, albumMigrationPromise=null;
 
 function openAlbumDb(){
@@ -1232,6 +1232,10 @@ function renderRecentAlbumPosts(items){
 function updateAlbumSyncStatus(text){
  const note=$('#albumSyncStatus');if(note)note.textContent=text;
 }
+function normalizeAlbumDate(value){
+ const parsed=value?new Date(value).getTime():NaN;
+ return Number.isFinite(parsed)?new Date(parsed).toISOString():new Date().toISOString();
+}
 async function readFileChunkAsBase64(blob){
  const bytes=new Uint8Array(await blob.arrayBuffer());let binary='';
  for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+0x8000,bytes.length)));
@@ -1302,9 +1306,9 @@ async function migrateLegacyAlbums(){
     if((album.items||[]).some(x=>x.sourceLocalId===sourceLocalId)){continue}
     if(!(item.blob instanceof Blob)){skipped++;continue}
     const legacyComments=(Array.isArray(item.comments)?item.comments:[]).map(comment=>({
-     author:comment.author||'Участник',body:comment.body||'',at:comment.at?new Date(comment.at).toISOString():null
+     author:comment.author||'Участник',body:comment.body||'',at:comment.at?normalizeAlbumDate(comment.at):null
     }));
-    const createdAt=item.createdAt?new Date(item.createdAt).toISOString():new Date().toISOString();
+    const createdAt=normalizeAlbumDate(item.createdAt);
     await uploadAlbumBlob(item.blob,album.id,{
      fileName:item.name||'legacy-media',mimeType:item.type||item.blob.type||getAlbumMime(item.blob),
      caption:item.caption||'',authorName:item.author||'Гость_Братвы',sourceLocalId,likesCount:Number(item.likes||0),
