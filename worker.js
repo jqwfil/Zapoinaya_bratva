@@ -695,8 +695,14 @@ export default {
       const album = await env.DB.prepare("SELECT id FROM community_albums WHERE id = ?").bind(albumId).first();
       if (!album) return json({ error: "Альбом уже удалён." }, 404);
       try {
-        const mediaRows = await env.DB.prepare("SELECT media_id FROM album_items WHERE album_id = ?").bind(albumId).all();
-        const mediaIds = (mediaRows.results || []).map(row => row.media_id);
+        const [mediaRows, pendingRows] = await Promise.all([
+          env.DB.prepare("SELECT media_id FROM album_items WHERE album_id = ?").bind(albumId).all(),
+          env.DB.prepare("SELECT id FROM album_upload_sessions WHERE album_id = ?").bind(albumId).all()
+        ]);
+        const mediaIds = [
+          ...(mediaRows.results || []).map(row => row.media_id),
+          ...(pendingRows.results || []).map(row => row.id)
+        ];
         await env.DB.batch([
           env.DB.prepare("DELETE FROM album_item_likes WHERE item_id IN (SELECT id FROM album_items WHERE album_id = ?)").bind(albumId),
           env.DB.prepare("DELETE FROM album_item_comments WHERE item_id IN (SELECT id FROM album_items WHERE album_id = ?)").bind(albumId),
