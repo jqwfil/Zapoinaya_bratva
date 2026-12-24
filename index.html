@@ -410,7 +410,7 @@ body.dark .avatar-crop-canvas{border-color:#344457;box-shadow:0 0 0 1px #52647a}
 <button type="button" class="btn join-submit" id="joinSubmit">Вступить и открыть сайт</button>
 <button type="button" class="btn mutedbtn join-later" id="joinLater">Пока просто смотреть анонимно</button>
 </div></div>
-<div id="adminProfileModal" class="admin-profile-modal" hidden role="dialog" aria-modal="true" aria-label="Профиль администратора">
+<div id="adminProfileModal" class="admin-profile-modal" hidden role="dialog" aria-modal="true" aria-label="Профиль участника сообщества">
 <div class="admin-profile-card">
 <button type="button" class="admin-profile-close" id="adminProfileClose" aria-label="Закрыть профиль">×</button>
 <div id="adminProfileContent"></div>
@@ -547,8 +547,9 @@ function applyAuthorIdentity(top,author){
  }
  const authorWrap=document.createElement('span');authorWrap.className='post-author admin-profile-trigger';authorWrap.tabIndex=0;authorWrap.setAttribute('role','button');authorWrap.title='Открыть мини-профиль';
  const name=document.createElement('span');name.textContent=author;
- const role=document.createElement('span');role.className='role-badge';role.textContent=profile.role;
- authorWrap.append(name,role);authorWrap.addEventListener('click',open);authorWrap.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open()}});
+ authorWrap.append(name);
+ if(profile.isAdmin){const role=document.createElement('span');role.className='role-badge';role.textContent=profile.role;authorWrap.append(role)}
+ authorWrap.addEventListener('click',open);authorWrap.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open()}});
  top.append(authorWrap);
 }
 
@@ -631,7 +632,7 @@ function openAdminProfile(profile){
   const empty=document.createElement('div');empty.className='admin-profile-empty';empty.textContent='Telegram-канал не добавлен.';channelSection.append(channelLabel,empty);
  }
  root.append(channelSection);
- const canEdit=currentMemberIsAdmin&&profile.id===currentMemberId();
+ const canEdit=hasActiveMembership()&&profile.id===currentMemberId();
  if(canEdit){
   const editor=document.createElement('section');editor.className='admin-profile-edit';
   const editLabel=document.createElement('div');editLabel.className='admin-profile-label';editLabel.textContent='Редактирование профиля';
@@ -662,6 +663,7 @@ function openAdminProfile(profile){
   });
   avatarActions.append(avatarButton,avatarPicker);
   const avatarHint=document.createElement('div');avatarHint.className='admin-profile-status';avatarHint.textContent='Выбери JPG, PNG или WebP. После выбора откроется редактор кадрирования.';
+  if(profile.isAdmin){
   const aboutLabel=document.createElement('label');aboutLabel.textContent='О себе';
   const aboutInput=document.createElement('textarea');aboutInput.maxLength=500;aboutInput.placeholder='Расскажи немного о себе…';aboutInput.value=profile.bio||'';
   const count=document.createElement('div');count.className='admin-profile-status';count.textContent=aboutInput.value.length+'/500 символов';
@@ -674,7 +676,11 @@ function openAdminProfile(profile){
   const status=document.createElement('div');status.className='admin-profile-status';status.setAttribute('role','status');
   save.addEventListener('click',()=>saveAdminProfileChanges(profile,aboutInput,tgInput,save,remove,status));
   remove.addEventListener('click',async()=>{tgInput.value='';await saveAdminProfileChanges(profile,aboutInput,tgInput,save,remove,status)});
-  actions.append(save,remove);editor.append(editLabel,avatarActions,avatarHint,aboutLabel,aboutInput,count,tgLabel,tgInput,actions,status);root.append(editor);
+  actions.append(save,remove);editor.append(editLabel,avatarActions,avatarHint,aboutLabel,aboutInput,count,tgLabel,tgInput,actions,status);
+  }else{
+   editor.append(editLabel,avatarActions,avatarHint);
+  }
+  root.append(editor);
  }
  modal.hidden=false;
 }
@@ -907,7 +913,7 @@ function renderMembers(data){
  const admins=members.filter(member=>member.isAdmin===true);
  const regular=members.filter(member=>member.isAdmin!==true);
  Object.keys(adminProfiles).forEach(key=>delete adminProfiles[key]);
- admins.forEach(member=>{adminProfiles[normalizedName(member.name)]={id:member.id,name:member.name,avatar:member.avatar||null,bio:member.bio||'',telegramUrl:member.telegramUrl||null,role:member.isOwner?'Владелец':'Администратор',isOwner:member.isOwner===true}});
+ members.forEach(member=>{adminProfiles[normalizedName(member.name)]={id:member.id,name:member.name,avatar:member.avatar||null,bio:member.bio||'',telegramUrl:member.telegramUrl||null,role:member.isOwner?'Владелец':member.isAdmin?'Администратор':'Участник',isAdmin:member.isAdmin===true,isOwner:member.isOwner===true}});
  $('#adminGroup').hidden=admins.length===0;
  $('#members').textContent=String(data.count??members.length);
  $('#memberSummary').textContent=(data.count??members.length)+' человек в сообществе';
@@ -924,17 +930,13 @@ function renderMembers(data){
    }else{
     avatar.textContent=(member.name||'?').trim().slice(0,1).toUpperCase();
    }
-   if(member.isAdmin){
-    avatar.classList.add('admin-profile-trigger');avatar.tabIndex=0;avatar.setAttribute('role','button');avatar.title='Открыть мини-профиль';
-    avatar.addEventListener('click',()=>openAdminProfile(adminProfiles[normalizedName(member.name)]));
-    avatar.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openAdminProfile(adminProfiles[normalizedName(member.name)])}});
-   }
+   avatar.classList.add('admin-profile-trigger');avatar.tabIndex=0;avatar.setAttribute('role','button');avatar.title='Открыть мини-профиль';
+   avatar.addEventListener('click',()=>openAdminProfile(adminProfiles[normalizedName(member.name)]));
+   avatar.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openAdminProfile(adminProfiles[normalizedName(member.name)])}});
    const name=document.createElement('div');name.className='member-name';
-   if(member.isAdmin){
-    const profileLink=document.createElement('button');profileLink.type='button';profileLink.className='member-profile-trigger';profileLink.textContent=member.name;
-    profileLink.addEventListener('click',()=>openAdminProfile(adminProfiles[normalizedName(member.name)]));
-    name.append(profileLink);
-   }else{name.textContent=member.name}
+   const profileLink=document.createElement('button');profileLink.type='button';profileLink.className='member-profile-trigger';profileLink.textContent=member.name;
+   profileLink.addEventListener('click',()=>openAdminProfile(adminProfiles[normalizedName(member.name)]));
+   name.append(profileLink);
 
    if(member.isAdmin){
     const role=document.createElement('span');role.className='member-admin'+(member.isOwner?' member-owner':'');role.textContent=member.isOwner?'Владелец':'Администратор';name.append(role);
@@ -1261,7 +1263,7 @@ function decorateCommentAuthor(node,author){
  const profile=adminProfiles[normalizedName(author)];node.textContent=author;
  if(profile){
   node.classList.add('trigger-author');node.tabIndex=0;node.setAttribute('role','button');node.title='Открыть мини-профиль';
-  const role=document.createElement('span');role.className='role-badge';role.textContent=profile.role;node.append(role);
+  if(profile.isAdmin){const role=document.createElement('span');role.className='role-badge';role.textContent=profile.role;node.append(role)}
   node.addEventListener('click',()=>openAdminProfile(profile));
   node.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openAdminProfile(profile)}});
  }
