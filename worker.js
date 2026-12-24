@@ -64,9 +64,12 @@ async function getStats(env) {
 async function verifyAdminToken(env, token) {
   if (typeof token !== "string" || token.length < 50 || token.length > 200) return null;
   const tokenHash = await sha256Hex(token);
+  const now = new Date().toISOString();
   return await env.DB.prepare(
-    "SELECT m.id, m.name, m.role FROM admin_sessions s JOIN members m ON m.id = s.member_id WHERE s.token_hash = ? AND s.expires_at > ? AND m.role IN ('admin', 'owner') LIMIT 1"
-  ).bind(tokenHash, new Date().toISOString()).first();
+    "SELECT m.id, m.name, m.role FROM admin_sessions s JOIN members m ON m.id = s.member_id WHERE s.token_hash = ? AND s.expires_at > ? AND m.role IN ('admin', 'owner') " +
+    "UNION ALL " +
+    "SELECT m.id, m.name, m.role FROM member_sessions s JOIN members m ON m.id = s.member_id WHERE s.token_hash = ? AND s.expires_at > ? AND m.role IN ('admin', 'owner') LIMIT 1"
+  ).bind(tokenHash, now, tokenHash, now).first();
 }
 
 async function verifyOwnerToken(env, token) {
@@ -655,6 +658,34 @@ export default {
         return json({ success: true, demoted: true, memberId: targetId, name: target.name });
       } catch {
         return json({ error: "Не удалось разжаловать администратора." }, 500);
+      }
+    }
+
+    if (url.pathname === "/api/members/promote") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные назначения администратора." }, 400); }
+
+      const owner = await verifyOwnerToken(env, payload?.token);
+      if (!owner) return json({ error: "Назначать администраторов может только владелец сообщества." }, 403);
+
+      const targetId = typeof payload?.memberId === "string" ? payload.memberId : "";
+      if (!targetId || targetId.length > 100) return json({ error: "Участник не найден." }, 400);
+      if (targetId === owner.id) return json({ error: "Владелец уже имеет права администратора." }, 400);
+
+      const target = await env.DB.prepare("SELECT id, name, role FROM members WHERE id = ? LIMIT 1").bind(targetId).first();
+      if (!target) return json({ error: "Этот профиль уже удалён." }, 404);
+      if (target.role !== "member") return json({ error: "Назначить можно только обычного участника." }, 409);
+
+      try {
+        const updated = await env.DB.prepare(
+          "UPDATE members SET role = 'admin' WHERE id = ? AND role = 'member'"
+        ).bind(targetId).run();
+        if (!updated.meta?.changes) return json({ error: "Роль участника уже изменилась. Обнови список." }, 409);
+        return json({ success: true, promoted: true, memberId: targetId, name: target.name, role: "admin" });
+      } catch {
+        return json({ error: "Не удалось назначить администратора." }, 500);
       }
     }
 
