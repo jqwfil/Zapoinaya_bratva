@@ -318,7 +318,10 @@ body.dark .admin-profile-status{color:#9ba9b8}
 body.dark .avatar-crop-editor{background:#1d2630;border-color:#435264}
 body.dark .avatar-crop-title{color:#c3d8ed}
 body.dark .avatar-crop-hint,body.dark .avatar-crop-zoom{color:#9ba9b8}
-body.dark .avatar-crop-canvas{border-color:#344457;box-shadow:0 0 0 1px #52647a}</style></head>
+body.dark .avatar-crop-canvas{border-color:#344457;box-shadow:0 0 0 1px #52647a}
+.member-profile-trigger,.admin-profile-trigger{cursor:pointer}
+.member-profile-trigger:focus-visible,.admin-profile-trigger:focus-visible{outline:2px solid #83a9ce;outline-offset:3px;border-radius:3px}
+</style></head>
 <body>
 <div class="top"><div class="topin"><div class="vkmark">vk</div><input class="search" placeholder="Поиск по сайту"><div class="topright">сообщество друзей · 2017</div><button type="button" class="theme-toggle" id="themeToggle" aria-label="Переключить тему" title="Переключить тему">🌙 Тёмная тема</button></div></div>
 <div class="wrap">
@@ -656,13 +659,14 @@ function openAdminProfile(profile){
       avatarButton.disabled=false;avatarButton.textContent='Сменить аватар';
       openAdminProfile(refreshed);
       return true;
-     }catch(error){status.textContent=error.message||'Не удалось изменить аватар.';avatarButton.disabled=false;avatarButton.textContent='Сменить аватар';return false}
+     }catch(error){avatarStatus.textContent=error.message||'Не удалось изменить аватар.';avatarButton.disabled=false;avatarButton.textContent='Сменить аватар';return false}
     },()=>{avatarButton.disabled=false;avatarButton.textContent='Сменить аватар'});
-   }catch(error){status.textContent=error.message||'Не удалось открыть редактор аватара.';avatarButton.disabled=false;avatarButton.textContent='Сменить аватар'}
+   }catch(error){status.textContent=error.message||'Не удалось открыть редактор аватара.';avatarStatus.textContent=error.message||'Не удалось открыть редактор аватара.';avatarButton.disabled=false;avatarButton.textContent='Сменить аватар'}
    finally{avatarPicker.value=''}
   });
   avatarActions.append(avatarButton,avatarPicker);
   const avatarHint=document.createElement('div');avatarHint.className='admin-profile-status';avatarHint.textContent='Выбери JPG, PNG или WebP. После выбора откроется редактор кадрирования.';
+  const avatarStatus=document.createElement('div');avatarStatus.className='admin-profile-status';avatarStatus.setAttribute('role','status');
   if(profile.isAdmin){
   const aboutLabel=document.createElement('label');aboutLabel.textContent='О себе';
   const aboutInput=document.createElement('textarea');aboutInput.maxLength=500;aboutInput.placeholder='Расскажи немного о себе…';aboutInput.value=profile.bio||'';
@@ -676,9 +680,9 @@ function openAdminProfile(profile){
   const status=document.createElement('div');status.className='admin-profile-status';status.setAttribute('role','status');
   save.addEventListener('click',()=>saveAdminProfileChanges(profile,aboutInput,tgInput,save,remove,status));
   remove.addEventListener('click',async()=>{tgInput.value='';await saveAdminProfileChanges(profile,aboutInput,tgInput,save,remove,status)});
-  actions.append(save,remove);editor.append(editLabel,avatarActions,avatarHint,aboutLabel,aboutInput,count,tgLabel,tgInput,actions,status);
+  actions.append(save,remove);editor.append(editLabel,avatarActions,avatarHint,avatarStatus,aboutLabel,aboutInput,count,tgLabel,tgInput,actions,status);
   }else{
-   editor.append(editLabel,avatarActions,avatarHint);
+   editor.append(editLabel,avatarActions,avatarHint,avatarStatus);
   }
   root.append(editor);
  }
@@ -1082,8 +1086,8 @@ $('#joinLater').onclick=closeJoinModal;
 $('#memberName').addEventListener('input',updateAdminTelegramVisibility);
 $('#memberName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();registerMember()}});
 refreshJoinButton();
-loadMembers();
 (async()=>{
+ await loadMembers();
  const valid=await validateSavedMember();
  const adminActive=await verifyAdminSession();
  refreshJoinButton();
