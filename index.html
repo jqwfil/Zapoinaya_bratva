@@ -336,9 +336,24 @@ async function verifyAdminSession(){
   return true;
  }catch(error){
   currentMemberIsAdmin=false;document.body.classList.remove('is-admin');
-  try{localStorage.removeItem('zb_admin_token');localStorage.setItem('zb_member_role','member')}catch(e){}
+  try{localStorage.removeItem('zb_admin_token')}catch(e){}
   return false;
  }
+}
+function openAdminLoginModal(){
+ let saved='';try{saved=localStorage.getItem('zb_member_name')||''}catch(e){}
+ $('#memberName').value=saved;
+ $('#adminCode').value='';
+ updateAdminCodeVisibility();
+ $('#adminCodeWrap').hidden=false;
+ $('#memberAvatar').value='';
+ selectedMemberAvatarFile=null;
+ $('#avatarPreview').textContent='🙂';
+ $('#avatarNote').textContent='Для входа в существующий профиль аватар загружать заново не нужно.';
+ $('#joinStatus').textContent='Административная сессия закончилась. Введи код, чтобы снова получить доступ к функциям администрации.';
+ $('#joinModal').classList.add('open');
+ document.body.classList.add('registration-required');
+ $('#joinSubmit').textContent='Войти как администратор';
 }
 function openJoinModal(){
  let saved='';try{saved=localStorage.getItem('zb_member_name')||''}catch(e){}
@@ -509,11 +524,16 @@ $('#memberName').addEventListener('input',updateAdminCodeVisibility);
 $('#memberName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();registerMember()}});
 refreshJoinButton();
 loadMembers();
-verifyAdminSession();
-validateSavedMember().then(valid=>{
+(async()=>{
+ const valid=await validateSavedMember();
+ const adminActive=await verifyAdminSession();
  refreshJoinButton();
  if(!valid)openJoinModal();
-});
+ else{
+  let role='member';try{role=localStorage.getItem('zb_member_role')||'member'}catch(e){}
+  if(role==='admin'&&!adminActive)openAdminLoginModal();
+ }
+})();
 
 $('#newPost').onclick=()=>$('#modal').classList.add('open');$('#cancel').onclick=()=>$('#modal').classList.remove('open');
 
