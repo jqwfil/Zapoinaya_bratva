@@ -438,6 +438,31 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/admin/channel") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные Telegram-канала." }, 400); }
+
+      const admin = await verifyAdminToken(env, payload?.token);
+      if (!admin) return json({ error: "Добавлять канал могут только вошедшие администраторы." }, 403);
+
+      const telegramUrl = normalizeTelegramUrl(payload?.telegramUrl);
+      if (!telegramUrl) {
+        return json({ error: "Укажи действующую ссылку вида https://t.me/название_канала." }, 400);
+      }
+
+      try {
+        const updated = await env.DB.prepare(
+          "UPDATE members SET telegram_url = ? WHERE id = ? AND role IN ('admin', 'owner')"
+        ).bind(telegramUrl, admin.id).run();
+        if (!updated.meta?.changes) return json({ error: "Профиль администратора не найден или права уже изменены." }, 403);
+        return json({ success: true, telegramUrl });
+      } catch {
+        return json({ error: "Не удалось сохранить Telegram-канал. Попробуй ещё раз." }, 500);
+      }
+    }
+
     if (url.pathname === "/api/members/demote") {
       if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
       let payload;
