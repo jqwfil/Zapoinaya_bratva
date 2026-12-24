@@ -1647,9 +1647,24 @@ document.addEventListener('click',e=>{
  const cLike=e.target.closest('.comment-like-btn');if(cLike){e.preventDefault();toggleCommentLike(cLike);return}
  const rLike=e.target.closest('.reply-like-btn');if(rLike){e.preventDefault();toggleReplyLike(rLike);return}
  const replyToggle=e.target.closest('.comment-reply-toggle');
- if(replyToggle){if(!requireMembershipForInteraction())return;const node=replyToggle.closest('.comment-reply, .comment, .album-comment'),form=node?.querySelector(':scope > .reply-form');if(form){form.hidden=!form.hidden;if(!form.hidden)form.querySelector('input')?.focus()}return}
+ if(replyToggle){
+  if(!requireMembershipForInteraction())return;
+  const replyNode=replyToggle.closest('.comment-reply');
+  const rootNode=replyNode||replyToggle.closest('.comment, .album-comment');
+  const form=replyNode?replyNode.querySelector(':scope > .reply-form'):rootNode?.querySelector('.comment-main > .reply-form, .album-comment-main > .reply-form');
+  if(form){form.hidden=!form.hidden;if(!form.hidden)form.querySelector('input')?.focus()}
+  return;
+ }
  const replySend=e.target.closest('.comment-reply-send');
- if(replySend){if(!requireMembershipForInteraction())return;const node=replySend.closest('.reply-form')?.parentElement?.matches('.comment-reply, .comment, .album-comment')?replySend.closest('.reply-form').parentElement:null,input=replySend.parentElement.querySelector('.reply-text-input');if(node&&input){if(node.closest('.album-comment'))submitAlbumCommentReply(node,input,replySend);else submitCommentReply(node,input,replySend)}return}
+ if(replySend){
+  if(!requireMembershipForInteraction())return;
+  const form=replySend.closest('.reply-form');
+  const parent=form?.parentElement;
+  const node=parent?.classList.contains('comment-reply')?parent:form?.closest('.comment, .album-comment');
+  const input=form?.querySelector('.reply-text-input');
+  if(node&&input){if(node.closest('.album-comment'))submitAlbumCommentReply(node,input,replySend);else submitCommentReply(node,input,replySend)}
+  return;
+ }
  const toggle=e.target.closest('.comment-toggle');if(toggle){const comments=toggle.closest('.post')?.querySelector('.comments');if(comments)comments.hidden=!comments.hidden;return}
  const send=e.target.closest('.comment-send');
  if(send){if(!requireMembershipForInteraction())return;const post=send.closest('.post'),input=send.parentElement.querySelector('.comment-text-input');if(post&&input)addComment(post,input)}
