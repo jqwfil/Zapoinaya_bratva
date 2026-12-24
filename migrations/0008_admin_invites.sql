@@ -24,4 +24,5 @@ VALUES
 ('invite-mimi','Мими','мими','08c6816499ca9fb877596cf6c052e22c4bfa7c581859ceb19e4a7b8a695afbec',NULL,NULL),
 ('invite-sebastian','Себастьян','себастьян','49fd00f585b29a957e1dce49b64cfeee65a05d6001dab771b4082a0e180b51e1',NULL,NULL),
 ('invite-kira','Кира','кира','39888549e70387b83ace7634f28f55c3790871ef7248a1749b4cce64c2466ef0',NULL,NULL),
-('invite-lina','Лина Котьйо','лина котьйо','4fc0ac7fd1abaafbd325af1d8a7248606d90d2a4c48d3f5bb1b04f9747265e0b',NULL,NULL);
+('invite-lina','Лина Котьйо','лина котьйо','4fc0ac7fd1abaafbd325af1d8a7248606d90d2a4c48d3f5bb1b04f9747265e0b',NULL,NULL),
+('invite-onyx','Оникс Котова','оникс котова','16938eed9169ecdff2a510ddbaafc2f862f07ac70bd69d823843f9347752899e',NULL,NULL);
