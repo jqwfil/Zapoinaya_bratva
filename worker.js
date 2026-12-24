@@ -141,11 +141,17 @@ function buildReplyTrees(rows, likedReplyIds) {
 async function getWallPosts(env, memberId = null) {
   const postScope = "(SELECT id FROM community_posts ORDER BY created_at DESC LIMIT 100)";
   const [postsResult, commentsResult, postFilesResult, commentFilesResult, repliesResult] = await Promise.all([
-    env.DB.prepare("SELECT p.id, p.author_name, m.avatar AS author_avatar, p.kind, p.message, p.created_at, p.likes_count, p.views_count FROM community_posts p LEFT JOIN members m ON m.id = p.author_id ORDER BY p.created_at DESC LIMIT 100").all(),
-    env.DB.prepare("SELECT c.id, c.post_id, c.author_id, c.author_name, m.avatar AS author_avatar, c.body, c.created_at, c.likes_count FROM post_comments c LEFT JOIN members m ON m.id = c.author_id WHERE c.post_id IN " + postScope + " ORDER BY c.created_at ASC LIMIT 2000").all(),
+    env.DB.prepare("SELECT p.id, p.author_name, m.avatar AS author_avatar, p.kind, p.message, p.created_at, p.likes_count, p.views_count, (SELECT COUNT(*) FROM post_comments pc WHERE pc.post_id = p.id) AS comments_count FROM community_posts p LEFT JOIN members m ON m.id = p.author_id ORDER BY p.created_at DESC LIMIT 100").all(),
+    memberId
+      ? env.DB.prepare("SELECT c.id, c.post_id, c.author_id, c.author_name, m.avatar AS author_avatar, c.body, c.created_at, c.likes_count FROM post_comments c LEFT JOIN members m ON m.id = c.author_id WHERE c.post_id IN " + postScope + " ORDER BY c.created_at ASC LIMIT 2000").all()
+      : Promise.resolve({ results: [] }),
     env.DB.prepare("SELECT pa.post_id, mf.id, mf.file_name, mf.mime_type, mf.size_bytes FROM post_attachments pa JOIN media_files mf ON mf.id = pa.media_id WHERE pa.post_id IN " + postScope + " ORDER BY pa.position ASC").all(),
-    env.DB.prepare("SELECT ca.comment_id, mf.id, mf.file_name, mf.mime_type, mf.size_bytes FROM comment_attachments ca JOIN media_files mf ON mf.id = ca.media_id WHERE ca.comment_id IN (SELECT id FROM post_comments WHERE post_id IN " + postScope + ") ORDER BY ca.position ASC").all(),
-    env.DB.prepare("SELECT r.id, r.comment_id, r.parent_reply_id, r.author_id, r.author_name, m.avatar AS author_avatar, r.body, r.created_at, r.likes_count FROM comment_replies r LEFT JOIN members m ON m.id = r.author_id WHERE r.comment_id IN (SELECT id FROM post_comments WHERE post_id IN " + postScope + ") ORDER BY r.created_at ASC LIMIT 8000").all()
+    memberId
+      ? env.DB.prepare("SELECT ca.comment_id, mf.id, mf.file_name, mf.mime_type, mf.size_bytes FROM comment_attachments ca JOIN media_files mf ON mf.id = ca.media_id WHERE ca.comment_id IN (SELECT id FROM post_comments WHERE post_id IN " + postScope + ") ORDER BY ca.position ASC").all()
+      : Promise.resolve({ results: [] }),
+    memberId
+      ? env.DB.prepare("SELECT r.id, r.comment_id, r.parent_reply_id, r.author_id, r.author_name, m.avatar AS author_avatar, r.body, r.created_at, r.likes_count FROM comment_replies r LEFT JOIN members m ON m.id = r.author_id WHERE r.comment_id IN (SELECT id FROM post_comments WHERE post_id IN " + postScope + ") ORDER BY r.created_at ASC LIMIT 8000").all()
+      : Promise.resolve({ results: [] })
   ]);
   const posts = postsResult.results || [];
   if (!posts.length) return { posts: [] };
@@ -188,7 +194,7 @@ async function getWallPosts(env, memberId = null) {
     posts: posts.map(post => ({
       id: post.id, authorName: post.author_name, authorAvatar: post.author_avatar || null, kind: post.kind, message: post.message,
       createdAt: post.created_at, likesCount: Number(post.likes_count || 0), likedByMe: postLikesByMe.has(post.id),
-      viewsCount: Number(post.views_count || 0),
+      viewsCount: Number(post.views_count || 0), commentsCount: Number(post.comments_count || 0),
       attachments: postAttachments.get(post.id) || [], comments: commentsByPost.get(post.id) || []
     }))
   };
@@ -199,17 +205,21 @@ async function getCommunityAlbums(env, memberId = null) {
   const [albumsResult, itemsResult, commentsResult, commentLikeCountsResult, commentLikesByMeResult, likesResult, repliesResult, replyLikesResult] = await Promise.all([
     env.DB.prepare("SELECT id, name, created_at FROM community_albums ORDER BY created_at DESC, name COLLATE NOCASE").all(),
     env.DB.prepare(
-      "SELECT ai.id, ai.album_id, ai.media_id, ai.caption, ai.author_name, ai.created_at, ai.likes_count, ai.source_local_id, mf.file_name, mf.mime_type, mf.size_bytes " +
+      "SELECT ai.id, ai.album_id, ai.media_id, ai.caption, ai.author_name, ai.created_at, ai.likes_count, ai.source_local_id, mf.file_name, mf.mime_type, mf.size_bytes, (SELECT COUNT(*) FROM album_item_comments ac WHERE ac.item_id = ai.id) AS comments_count " +
       "FROM album_items ai JOIN media_files mf ON mf.id = ai.media_id ORDER BY ai.created_at DESC LIMIT 3000"
     ).all(),
-    env.DB.prepare(
-      "SELECT c.id, c.item_id, c.author_id, c.author_name, m.avatar AS author_avatar, c.body, c.created_at FROM album_item_comments c LEFT JOIN members m ON m.id = c.author_id " +
-      "WHERE item_id IN (SELECT id FROM album_items) ORDER BY created_at ASC LIMIT 12000"
-    ).all(),
-    env.DB.prepare(
-      "SELECT comment_id, COUNT(*) AS likes_count FROM comment_likes " +
-      "WHERE comment_id IN (SELECT id FROM album_item_comments WHERE item_id IN (SELECT id FROM album_items)) GROUP BY comment_id"
-    ).all(),
+    memberId
+      ? env.DB.prepare(
+        "SELECT c.id, c.item_id, c.author_id, c.author_name, m.avatar AS author_avatar, c.body, c.created_at FROM album_item_comments c LEFT JOIN members m ON m.id = c.author_id " +
+        "WHERE item_id IN (SELECT id FROM album_items) ORDER BY created_at ASC LIMIT 12000"
+      ).all()
+      : Promise.resolve({ results: [] }),
+    memberId
+      ? env.DB.prepare(
+        "SELECT comment_id, COUNT(*) AS likes_count FROM comment_likes " +
+        "WHERE comment_id IN (SELECT id FROM album_item_comments WHERE item_id IN (SELECT id FROM album_items)) GROUP BY comment_id"
+      ).all()
+      : Promise.resolve({ results: [] }),
     memberId
       ? env.DB.prepare(
         "SELECT comment_id FROM comment_likes WHERE member_id = ? AND comment_id IN " +
@@ -219,11 +229,13 @@ async function getCommunityAlbums(env, memberId = null) {
     memberId
       ? env.DB.prepare("SELECT item_id FROM album_item_likes WHERE member_id = ?").bind(memberId).all()
       : Promise.resolve({ results: [] }),
-    env.DB.prepare(
-      "SELECT r.id, r.comment_id, r.parent_reply_id, r.author_id, r.author_name, m.avatar AS author_avatar, r.body, r.created_at, r.likes_count FROM comment_replies r LEFT JOIN members m ON m.id = r.author_id " +
-      "WHERE comment_id IN (SELECT id FROM album_item_comments WHERE item_id IN (SELECT id FROM album_items)) " +
-      "ORDER BY created_at ASC LIMIT 24000"
-    ).all(),
+    memberId
+      ? env.DB.prepare(
+        "SELECT r.id, r.comment_id, r.parent_reply_id, r.author_id, r.author_name, m.avatar AS author_avatar, r.body, r.created_at, r.likes_count FROM comment_replies r LEFT JOIN members m ON m.id = r.author_id " +
+        "WHERE comment_id IN (SELECT id FROM album_item_comments WHERE item_id IN (SELECT id FROM album_items)) " +
+        "ORDER BY created_at ASC LIMIT 24000"
+      ).all()
+      : Promise.resolve({ results: [] }),
     memberId
       ? env.DB.prepare(
         "SELECT reply_id FROM reply_likes WHERE member_id = ? AND reply_id IN " +
@@ -266,6 +278,7 @@ async function getCommunityAlbums(env, memberId = null) {
       likes: Number(item.likes_count || 0),
       liked: likedItems.has(item.id),
       sourceLocalId: item.source_local_id || null,
+      commentsCount: Number(item.comments_count || 0),
       comments: commentsByItem.get(item.id) || [],
       mediaUrl: "/api/media/" + encodeURIComponent(item.media_id)
     });
