@@ -177,6 +177,10 @@ body.dark .member-telegram{color:#a9c7e5}body.dark .post-type-select{background:
 body.dark .post-type-badge{background:#303d4b;color:#b9d1e8}
 .album-card-actions{display:flex;justify-content:flex-end;padding:0 10px 10px}
 .album-delete-folder{font-size:11px;padding:5px 8px}
+.join.leave-group{background:#e8edf2;color:#566a7e;border:1px solid #d5dde5}
+.join.leave-group:hover{background:#f4e8ea;color:#a34857}
+body.dark .join.leave-group{background:#303d4b;color:#c5d5e5;border-color:#48596a}
+body.dark .join.leave-group:hover{background:#493039;color:#ffabb5}
 </style></head>
 <body>
 <div class="top"><div class="topin"><div class="vkmark">vk</div><input class="search" placeholder="Поиск по сайту"><div class="topright">сообщество друзей · 2017</div><button type="button" class="theme-toggle" id="themeToggle" aria-label="Переключить тему" title="Переключить тему">🌙 Тёмная тема</button></div></div>
@@ -309,8 +313,48 @@ function applyAuthorIdentity(top,author){
 let selectedMemberAvatarFile=null;
 function refreshJoinButton(){
  let saved='',role='member';try{saved=localStorage.getItem('zb_member_name')||'';role=localStorage.getItem('zb_member_role')||'member'}catch(e){}
- $('#join').textContent=saved?(role==='admin'?'★ Администратор':'✓ Вы участник'):'＋ Подписаться';
- $('#join').title=saved?'Ты записан в сообществе как '+saved:'Вступить в сообщество';
+ $('#join').textContent=saved?'↪ Покинуть группу':'＋ Подписаться';
+ $('#join').title=saved?'Удалить свой аккаунт из сообщества ('+saved+')':'Вступить в сообщество';
+ $('#join').classList.toggle('leave-group',!!saved);
+}
+async function leaveCommunity(){
+ let id='',memberToken='',adminToken='';
+ try{
+  id=localStorage.getItem('zb_member_id')||'';
+  memberToken=localStorage.getItem('zb_member_token')||'';
+  adminToken=localStorage.getItem('zb_admin_token')||'';
+ }catch(e){}
+ if(!id||(!memberToken&&!adminToken)){
+  alert('Не удалось подтвердить профиль. Обнови страницу и войди в сообщество заново.');
+  return;
+ }
+ if(!window.confirm('Покинуть сообщество? Твой аккаунт будет удалён, а ник освободится. Позже можно будет вступить снова.'))return;
+ const button=$('#join');
+ button.disabled=true;
+ button.textContent='Выходим…';
+ try{
+  const response=await fetch('/api/members/leave',{
+   method:'POST',
+   headers:{'Content-Type':'application/json',Accept:'application/json'},
+   body:JSON.stringify({id,memberToken,adminToken})
+  });
+  const data=await response.json();
+  if(!response.ok||!data.deleted)throw new Error(data.error||'Не удалось покинуть сообщество.');
+  try{
+   ['zb_member_name','zb_member_id','zb_member_role','zb_member_token','zb_admin_token','zb_telegram_url','zb_member_version'].forEach(key=>localStorage.removeItem(key));
+  }catch(e){}
+  currentMemberIsAdmin=false;
+  document.body.classList.remove('is-admin');
+  refreshJoinButton();
+  await loadMembers();
+  openJoinModal();
+  $('#joinStatus').textContent='Твой аккаунт удалён. Теперь можно вступить снова под тем же ником.';
+ }catch(error){
+  alert(error.message||'Не удалось покинуть сообщество.');
+  refreshJoinButton();
+ }finally{
+  button.disabled=false;
+ }
 }
 function isReservedAdminName(name){
  const key=normalizedName(name).toLocaleLowerCase('ru');
@@ -458,6 +502,8 @@ async function validateSavedMember(){
    localStorage.removeItem('zb_member_id');
    localStorage.removeItem('zb_member_role');
    localStorage.removeItem('zb_admin_token');
+   localStorage.removeItem('zb_member_token');
+   localStorage.removeItem('zb_telegram_url');
   }catch(e){}
  };
  if(!saved&&!id)return false;
@@ -521,6 +567,7 @@ async function registerMember(){
    localStorage.setItem('zb_member_version',MEMBER_VERSION);
    if(data.adminToken)localStorage.setItem('zb_admin_token',data.adminToken);
    else localStorage.removeItem('zb_admin_token');
+   if(data.memberToken)localStorage.setItem('zb_member_token',data.memberToken);
   }catch(e){}
   await verifyAdminSession();
   refreshJoinButton();
@@ -531,7 +578,7 @@ async function registerMember(){
 }
 $('#join').onclick=()=>{
  let saved='';try{saved=localStorage.getItem('zb_member_name')||''}catch(e){}
- if(saved){alert('Ты уже участник сообщества: '+saved);return}
+ if(saved){leaveCommunity();return}
  openJoinModal();
 };
 $('#joinPanel').onclick=openJoinModal;
