@@ -476,7 +476,7 @@ export default {
         return json({ error: "Владельца сообщества может исключить только владелец." }, 403);
       }
       try {
-        const mediaRows = await env.DB.prepare("SELECT id FROM media_files WHERE uploader_id = ? AND NOT EXISTS (SELECT 1 FROM post_attachments WHERE media_id = media_files.id) AND NOT EXISTS (SELECT 1 FROM comment_attachments WHERE media_id = media_files.id)").bind(targetId).all();
+        const mediaRows = await env.DB.prepare("SELECT id FROM media_files WHERE uploader_id = ? AND NOT EXISTS (SELECT 1 FROM post_attachments WHERE media_id = media_files.id) AND NOT EXISTS (SELECT 1 FROM comment_attachments WHERE media_id = media_files.id) AND NOT EXISTS (SELECT 1 FROM album_items WHERE media_id = media_files.id)").bind(targetId).all();
         const mediaIds = (mediaRows.results || []).map(row => row.id);
         await env.DB.batch([
           env.DB.prepare("UPDATE community_posts SET likes_count = MAX(0, likes_count - (SELECT COUNT(*) FROM post_likes WHERE post_id = community_posts.id AND member_id = ?)) WHERE id IN (SELECT post_id FROM post_likes WHERE member_id = ?)").bind(targetId, targetId),
@@ -487,6 +487,7 @@ export default {
           env.DB.prepare("DELETE FROM reply_likes WHERE member_id = ?").bind(targetId),
           env.DB.prepare("DELETE FROM member_sessions WHERE member_id = ?").bind(targetId),
           env.DB.prepare("DELETE FROM admin_sessions WHERE member_id = ?").bind(targetId),
+          env.DB.prepare("DELETE FROM album_upload_sessions WHERE uploader_id = ?").bind(targetId),
           env.DB.prepare("DELETE FROM members WHERE id = ?").bind(targetId)
         ]);
         await deleteMediaIds(env, mediaIds);
