@@ -35,7 +35,7 @@ function normalizeTelegramUrl(value) {
 async function getMembers(env) {
   const [rows, total] = await Promise.all([
     env.DB.prepare(
-      "SELECT id, name, created_at, avatar, role, telegram_url FROM members ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, created_at DESC LIMIT 200"
+      "SELECT id, name, created_at, avatar, role, telegram_url FROM members ORDER BY CASE WHEN role = 'owner' THEN 0 WHEN role = 'admin' THEN 1 ELSE 2 END, created_at DESC LIMIT 200"
     ).all(),
     env.DB.prepare("SELECT COUNT(*) AS count FROM members").first()
   ]);
@@ -46,7 +46,8 @@ async function getMembers(env) {
       created_at: member.created_at,
       avatar: member.avatar,
       role: member.role,
-      isAdmin: member.role === "admin",
+      isAdmin: member.role === "admin" || member.role === "owner",
+      isOwner: member.role === "owner",
       telegramUrl: member.telegram_url || null
     })),
     count: Number(total?.count || 0)
@@ -63,8 +64,13 @@ async function verifyAdminToken(env, token) {
   if (typeof token !== "string" || token.length < 50 || token.length > 200) return null;
   const tokenHash = await sha256Hex(token);
   return await env.DB.prepare(
-    "SELECT m.id, m.name FROM admin_sessions s JOIN members m ON m.id = s.member_id WHERE s.token_hash = ? AND s.expires_at > ? AND m.role = 'admin' LIMIT 1"
+    "SELECT m.id, m.name, m.role FROM admin_sessions s JOIN members m ON m.id = s.member_id WHERE s.token_hash = ? AND s.expires_at > ? AND m.role IN ('admin', 'owner') LIMIT 1"
   ).bind(tokenHash, new Date().toISOString()).first();
+}
+
+async function verifyOwnerToken(env, token) {
+  const member = await verifyAdminToken(env, token);
+  return member?.role === "owner" ? member : null;
 }
 
 async function createAdminSession(env, memberId) {
@@ -165,7 +171,8 @@ export default {
             id: member.id,
             name: member.name,
             role: member.role,
-            isAdmin: member.role === "admin",
+            isAdmin: member.role === "admin" || member.role === "owner",
+            isOwner: member.role === "owner",
             telegramUrl: member.telegram_url || null
           }
         });
@@ -218,7 +225,7 @@ export default {
           if (!telegramUrl) {
             return json({ error: "Для имени администратора нужна действующая ссылка вида https://t.me/название_канала." }, 400);
           }
-          role = "admin";
+          role = nameKey === "готтэй ненормисов" ? "owner" : "admin";
           id = adminId;
         }
 
@@ -234,7 +241,7 @@ export default {
           return json({ error: "Не удалось сохранить регистрацию. Попробуй ещё раз." }, 500);
         }
 
-        const adminToken = role === "admin" ? await createAdminSession(env, id) : null;
+        const adminToken = role === "admin" || role === "owner" ? await createAdminSession(env, id) : null;
         const memberToken = await createMemberSession(env, id);
         const result = await getMembers(env);
         return json({
@@ -250,6 +257,60 @@ export default {
       return json({ error: "Метод не поддерживается." }, 405);
     }
 
+    if (url.pathname === "/api/members/remove") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные исключения." }, 400); }
+      const actor = await verifyAdminToken(env, payload?.token);
+      if (!actor) return json({ error: "Исключать участников могут только администраторы." }, 403);
+      const targetId = typeof payload?.memberId === "string" ? payload.memberId : "";
+      if (!targetId || targetId.length > 100) return json({ error: "Участник не найден." }, 400);
+      if (targetId === actor.id) return json({ error: "Нельзя исключить самого себя. Для этого используй выход из группы." }, 400);
+      const target = await env.DB.prepare("SELECT id, name, role FROM members WHERE id = ? LIMIT 1").bind(targetId).first();
+      if (!target) return json({ error: "Этот профиль уже удалён." }, 404);
+      if (target.role === "owner" && actor.role !== "owner") {
+        return json({ error: "Владельца сообщества может исключить только владелец." }, 403);
+      }
+      try {
+        await env.DB.batch([
+          env.DB.prepare(
+            "UPDATE community_posts SET likes_count = MAX(0, likes_count - (SELECT COUNT(*) FROM post_likes WHERE post_id = community_posts.id AND member_id = ?)) WHERE id IN (SELECT post_id FROM post_likes WHERE member_id = ?)"
+          ).bind(targetId, targetId),
+          env.DB.prepare("DELETE FROM post_likes WHERE member_id = ?").bind(targetId),
+          env.DB.prepare("DELETE FROM member_sessions WHERE member_id = ?").bind(targetId),
+          env.DB.prepare("DELETE FROM admin_sessions WHERE member_id = ?").bind(targetId),
+          env.DB.prepare("DELETE FROM members WHERE id = ?").bind(targetId)
+        ]);
+        return json({ success: true, removed: true, memberId: targetId, name: target.name });
+      } catch {
+        return json({ error: "Не удалось исключить участника." }, 500);
+      }
+    }
+
+    if (url.pathname === "/api/members/demote") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные разжалования." }, 400); }
+      const owner = await verifyOwnerToken(env, payload?.token);
+      if (!owner) return json({ error: "Разжаловать администраторов может только владелец сообщества." }, 403);
+      const targetId = typeof payload?.memberId === "string" ? payload.memberId : "";
+      if (!targetId || targetId.length > 100) return json({ error: "Администратор не найден." }, 400);
+      if (targetId === owner.id) return json({ error: "Владелец не может разжаловать сам себя." }, 400);
+      const target = await env.DB.prepare("SELECT id, name, role FROM members WHERE id = ? LIMIT 1").bind(targetId).first();
+      if (!target || target.role !== "admin") return json({ error: "Этот администратор уже не имеет прав администратора." }, 404);
+      try {
+        await env.DB.batch([
+          env.DB.prepare("UPDATE members SET role = 'member', telegram_url = NULL WHERE id = ? AND role = 'admin'").bind(targetId),
+          env.DB.prepare("DELETE FROM admin_sessions WHERE member_id = ?").bind(targetId)
+        ]);
+        return json({ success: true, demoted: true, memberId: targetId, name: target.name });
+      } catch {
+        return json({ error: "Не удалось разжаловать администратора." }, 500);
+      }
+    }
+
     if (url.pathname === "/api/members/leave") {
       if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
       let payload;
@@ -263,6 +324,9 @@ export default {
       if (!member) member = await verifyAdminToken(env, payload?.adminToken);
       if (!member || member.id !== memberId) {
         return json({ error: "Не удалось подтвердить, что это твой профиль. Войди в аккаунт и попробуй снова." }, 403);
+      }
+      if (member.role === "owner") {
+        return json({ error: "Владелец не может удалить единственный профиль владельца. Сначала передай владение." }, 403);
       }
 
       try {
@@ -295,7 +359,7 @@ export default {
       }
 
       const member = await env.DB.prepare(
-        "SELECT id, name, avatar, telegram_url FROM members WHERE id = ? AND role = 'admin' LIMIT 1"
+        "SELECT id, name, avatar, telegram_url, role FROM members WHERE id = ? AND role IN ('admin', 'owner') LIMIT 1"
       ).bind(memberId).first();
       if (!member) return json({ error: "Профиль администратора ещё не зарегистрирован. Зарегистрируй его через форму вступления." }, 404);
       if (!member.telegram_url || member.telegram_url !== telegramUrl) {
@@ -306,7 +370,7 @@ export default {
       const memberToken = await createMemberSession(env, member.id);
       return json({
         success: true,
-        member: { id: member.id, name: member.name, avatar: member.avatar, role: "admin", telegramUrl: member.telegram_url },
+        member: { id: member.id, name: member.name, avatar: member.avatar, role: member.role, telegramUrl: member.telegram_url },
         adminToken,
         memberToken
       });
@@ -320,7 +384,7 @@ export default {
       try {
         const member = await verifyAdminToken(env, payload?.token);
         if (!member) return json({ isAdmin: false }, 401);
-        return json({ isAdmin: true, member: { id: member.id, name: member.name } });
+        return json({ isAdmin: true, isOwner: member.role === "owner", member: { id: member.id, name: member.name, role: member.role } });
       } catch {
         return json({ error: "Не удалось проверить права администратора." }, 500);
       }
