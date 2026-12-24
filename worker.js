@@ -140,7 +140,7 @@ function buildReplyTrees(rows, likedReplyIds) {
 async function getWallPosts(env, memberId = null) {
   const postScope = "(SELECT id FROM community_posts ORDER BY created_at DESC LIMIT 100)";
   const [postsResult, commentsResult, postFilesResult, commentFilesResult, repliesResult] = await Promise.all([
-    env.DB.prepare("SELECT id, author_name, kind, message, created_at, likes_count, views_count FROM community_posts ORDER BY created_at DESC LIMIT 100").all(),
+    env.DB.prepare("SELECT p.id, p.author_name, m.avatar AS author_avatar, p.kind, p.message, p.created_at, p.likes_count, p.views_count FROM community_posts p LEFT JOIN members m ON m.id = p.author_id ORDER BY p.created_at DESC LIMIT 100").all(),
     env.DB.prepare("SELECT id, post_id, author_name, body, created_at, likes_count FROM post_comments WHERE post_id IN " + postScope + " ORDER BY created_at ASC LIMIT 2000").all(),
     env.DB.prepare("SELECT pa.post_id, mf.id, mf.file_name, mf.mime_type, mf.size_bytes FROM post_attachments pa JOIN media_files mf ON mf.id = pa.media_id WHERE pa.post_id IN " + postScope + " ORDER BY pa.position ASC").all(),
     env.DB.prepare("SELECT ca.comment_id, mf.id, mf.file_name, mf.mime_type, mf.size_bytes FROM comment_attachments ca JOIN media_files mf ON mf.id = ca.media_id WHERE ca.comment_id IN (SELECT id FROM post_comments WHERE post_id IN " + postScope + ") ORDER BY ca.position ASC").all(),
@@ -185,7 +185,7 @@ async function getWallPosts(env, memberId = null) {
   });
   return {
     posts: posts.map(post => ({
-      id: post.id, authorName: post.author_name, kind: post.kind, message: post.message,
+      id: post.id, authorName: post.author_name, authorAvatar: post.author_avatar || null, kind: post.kind, message: post.message,
       createdAt: post.created_at, likesCount: Number(post.likes_count || 0), likedByMe: postLikesByMe.has(post.id),
       viewsCount: Number(post.views_count || 0),
       attachments: postAttachments.get(post.id) || [], comments: commentsByPost.get(post.id) || []
