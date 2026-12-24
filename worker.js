@@ -15,7 +15,7 @@ async function sha256Hex(value) {
 
 function normalizeAdminName(value) {
   return typeof value === "string"
-    ? value.normalize("NFKC").trim().replace(/\\s+/gu, " ").toLowerCase()
+    ? value.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase()
     : "";
 }
 
@@ -26,7 +26,7 @@ function normalizeTelegramUrl(value) {
     if (url.protocol !== "https:" || !["t.me", "telegram.me"].includes(url.hostname.toLowerCase())) return null;
     if (!url.pathname || url.pathname === "/" || url.pathname.length < 2) return null;
     url.hash = "";
-    return url.toString().replace(/\\/$/, "");
+    return url.toString().replace(/\/$/, "");
   } catch {
     return null;
   }
@@ -119,10 +119,10 @@ export default {
         catch { return json({ error: "Отправь данные профиля в корректном формате." }, 400); }
 
         const name = typeof payload?.name === "string"
-          ? payload.name.normalize("NFKC").trim().replace(/\\s+/gu, " ")
+          ? payload.name.normalize("NFKC").trim().replace(/\s+/gu, " ")
           : "";
 
-        if (name.length < 2 || name.length > 28 || !/^[\\p{L}\\p{N}][\\p{L}\\p{N} _.-]{0,27}$/u.test(name)) {
+        if (name.length < 2 || name.length > 28 || !/^[\p{L}\p{N}][\p{L}\p{N} _.-]{0,27}$/u.test(name)) {
           return json({
             error: "Имя должно содержать от 2 до 28 символов: буквы, цифры, пробел, точку, дефис или подчёркивание."
           }, 400);
@@ -131,7 +131,7 @@ export default {
         const avatar = typeof payload?.avatar === "string" && payload.avatar ? payload.avatar : null;
         if (avatar && (
           avatar.length > 120000 ||
-          !/^data:image\\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(avatar)
+          !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(avatar)
         )) {
           return json({ error: "Аватар должен быть JPG и не превышать допустимый размер." }, 400);
         }
