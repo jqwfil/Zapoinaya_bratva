@@ -612,7 +612,6 @@ $('#memberName').addEventListener('input',updateAdminTelegramVisibility);
 $('#memberName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();registerMember()}});
 refreshJoinButton();
 loadMembers();
-loadStats();
 (async()=>{
  const valid=await validateSavedMember();
  const adminActive=await verifyAdminSession();
@@ -623,6 +622,7 @@ loadStats();
  }else{
   document.body.classList.remove('registration-required','is-admin');
  }
+ await loadStats();
  await loadPosts();
  try{await refreshAlbumList()}catch(e){}
 })();
@@ -662,7 +662,11 @@ function createPostCard(data){
 function renderPosts(posts){
  const wall=$('#posts');wall.textContent='';
  if(!Array.isArray(posts)||!posts.length){
-  const empty=document.createElement('div');empty.className='album-empty';empty.textContent='Пока записей нет. Загляни позже.';
+  const empty=document.createElement('div');empty.className='album-empty';
+  const historicalCount=(Number($('#entries').textContent)||0)+(Number($('#ideas').textContent)||0);
+  empty.textContent=historicalCount>0
+   ?'Старая версия сохранила только счётчик ('+historicalCount+'), но не тексты публикаций. Новые записи теперь будут видны всем.'
+   :'Пока записей нет. Загляни позже.';
   wall.append(empty);return;
  }
  posts.forEach(item=>wall.append(createPostCard(item)));
