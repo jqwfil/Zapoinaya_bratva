@@ -35,7 +35,7 @@ function normalizeTelegramUrl(value) {
 async function getMembers(env) {
   const [rows, total] = await Promise.all([
     env.DB.prepare(
-      "SELECT id, name, created_at, avatar, role, telegram_url FROM members ORDER BY CASE WHEN role = 'owner' THEN 0 WHEN role = 'admin' THEN 1 ELSE 2 END, created_at DESC LIMIT 200"
+      "SELECT id, name, created_at, avatar, role, telegram_url, bio FROM members ORDER BY CASE WHEN role = 'owner' THEN 0 WHEN role = 'admin' THEN 1 ELSE 2 END, created_at DESC LIMIT 200"
     ).all(),
     env.DB.prepare("SELECT COUNT(*) AS count FROM members").first()
   ]);
@@ -48,7 +48,8 @@ async function getMembers(env) {
       role: member.role,
       isAdmin: member.role === "admin" || member.role === "owner",
       isOwner: member.role === "owner",
-      telegramUrl: member.telegram_url || null
+      telegramUrl: member.telegram_url || null,
+      bio: member.bio || ""
     })),
     count: Number(total?.count || 0)
   };
@@ -329,7 +330,7 @@ export default {
       if (!memberId || memberId.length > 100) return json({ error: "Профиль не найден." }, 400);
       try {
         const member = await env.DB.prepare(
-          "SELECT id, name, role, telegram_url FROM members WHERE id = ? LIMIT 1"
+          "SELECT id, name, role, telegram_url, avatar, bio FROM members WHERE id = ? LIMIT 1"
         ).bind(memberId).first();
         if (!member) return json({ member: null }, 404);
         return json({
@@ -339,11 +340,37 @@ export default {
             role: member.role,
             isAdmin: member.role === "admin" || member.role === "owner",
             isOwner: member.role === "owner",
-            telegramUrl: member.telegram_url || null
+            telegramUrl: member.telegram_url || null,
+            avatar: member.avatar || null,
+            bio: member.bio || ""
           }
         });
       } catch {
         return json({ error: "Не удалось проверить сохранённый профиль." }, 500);
+      }
+    }
+
+    if (url.pathname === "/api/admin/profile") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные профиля." }, 400); }
+      const admin = await verifyAdminToken(env, payload?.token);
+      if (!admin) return json({ error: "Изменять профиль могут только действующие администраторы." }, 403);
+      const bio = typeof payload?.bio === "string" ? payload.bio.trim() : "";
+      if (bio.length > 500) return json({ error: "Описание «О себе» не должно превышать 500 символов." }, 400);
+      let telegramUrl = null;
+      const rawTelegram = typeof payload?.telegramUrl === "string" ? payload.telegramUrl.trim() : "";
+      if (rawTelegram) {
+        telegramUrl = normalizeTelegramUrl(rawTelegram);
+        if (!telegramUrl) return json({ error: "Укажи ссылку Telegram в формате https://t.me/название_канала или оставь поле пустым." }, 400);
+      }
+      try {
+        await env.DB.prepare("UPDATE members SET bio = ?, telegram_url = ? WHERE id = ? AND role IN ('admin', 'owner')")
+          .bind(bio, telegramUrl, admin.id).run();
+        return json({ success: true, profile: { bio, telegramUrl } });
+      } catch {
+        return json({ error: "Не удалось сохранить профиль администратора." }, 500);
       }
     }
 
