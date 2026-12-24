@@ -287,13 +287,7 @@ function refreshJoinButton(){
 }
 function openJoinModal(){
  let saved='';try{saved=localStorage.getItem('zb_member_name')||''}catch(e){}
- if(saved){
-  $('#joinStatus').textContent='Ты уже записан в сообществе как '+saved+'.';
-  $('#joinModal').classList.add('open');
-  $('#memberName').value=saved;
-  $('#memberName').focus();
-  return;
- }
+ if(saved){alert('Ты уже участник сообщества: '+saved);return}
  $('#memberName').value='';
  $('#memberAvatar').value='';
  selectedMemberAvatarFile=null;
@@ -356,6 +350,8 @@ function renderMembers(data){
    const profile=member.isAdmin?adminProfiles[member.name]:null;
    if(profile){
     const img=document.createElement('img');img.src=profile.avatar;img.alt='Аватар '+member.name;avatar.append(img);
+   }else if(typeof member.avatar==='string'&&member.avatar.startsWith('data:image/jpeg;base64,')){
+    const img=document.createElement('img');img.src=member.avatar;img.alt='Аватар '+member.name;avatar.append(img);
    }else{
     avatar.textContent=(member.name||'?').trim().slice(0,1).toUpperCase();
    }
