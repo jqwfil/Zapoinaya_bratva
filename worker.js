@@ -344,7 +344,6 @@ export default {
 
         const adminIds = {
           "готтэй ненормисов": "admin-gotteya",
-          "оникс котова": "admin-onyx"
         };
         const adminId = adminIds[nameKey] || null;
         let role = invitedAdmin ? "admin" : "member";
@@ -529,7 +528,6 @@ export default {
 
       const adminIds = {
         "готтэй ненормисов": "admin-gotteya",
-        "оникс котова": "admin-onyx"
       };
       const memberId = adminIds[nameKey];
       const telegramUrl = normalizeTelegramUrl(payload?.telegramUrl);
