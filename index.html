@@ -241,10 +241,12 @@ body.dark .comment-reply-line span,body.dark .comment-body{color:#cbd5df}
 body.dark .reply-form input{background:#1d2630;color:#e4ebf3;border-color:#4b5a69}
 
 /* Profile avatar editing */
-.member-avatar-edit{display:inline-block;margin-top:5px;padding:4px 7px;border:1px solid #d5e0eb;border-radius:3px;background:#f5f8fb;color:#4276a8;font:11px Arial;cursor:pointer}
-.member-avatar-edit:hover{background:#eaf1f8}
-body.dark .member-avatar-edit{background:#303d4b;border-color:#48596a;color:#c5d5e5}
-body.dark .member-avatar-edit:hover{background:#3a4b5e}
+.admin-profile-avatar-actions{display:flex;align-items:center;gap:8px;margin:6px 0}
+.admin-profile-avatar-button{padding:7px 10px;border:1px solid #d5e0eb;border-radius:4px;background:#f5f8fb;color:#4276a8;font:12px Arial;cursor:pointer}
+.admin-profile-avatar-button:hover{background:#eaf1f8}
+.admin-profile-avatar-button:disabled{opacity:.6;cursor:default}
+body.dark .admin-profile-avatar-button{background:#303d4b;border-color:#48596a;color:#c5d5e5}
+body.dark .admin-profile-avatar-button:hover{background:#3a4b5e}
 /* Full-size media viewer */
 .media-viewer[hidden]{display:none}
 .media-viewer{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;padding:56px 18px 22px;background:rgba(5,9,14,.94);box-sizing:border-box}
@@ -570,6 +572,30 @@ function openAdminProfile(profile){
  if(canEdit){
   const editor=document.createElement('section');editor.className='admin-profile-edit';
   const editLabel=document.createElement('div');editLabel.className='admin-profile-label';editLabel.textContent='Редактирование профиля';
+  const avatarActions=document.createElement('div');avatarActions.className='admin-profile-avatar-actions';
+  const avatarButton=document.createElement('button');avatarButton.type='button';avatarButton.className='admin-profile-avatar-button';avatarButton.textContent='Сменить аватар';
+  const avatarPicker=document.createElement('input');avatarPicker.type='file';avatarPicker.accept='image/jpeg,image/png,image/webp';avatarPicker.hidden=true;
+  avatarButton.addEventListener('click',()=>avatarPicker.click());
+  avatarPicker.addEventListener('change',async()=>{
+   const file=avatarPicker.files?.[0];if(!file)return;
+   avatarButton.disabled=true;avatarButton.textContent='Сохраняем…';
+   try{
+    const avatar=await prepareMemberAvatar(file);
+    const response=await fetch('/api/members/avatar',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json',...profileAuthHeaders()},body:JSON.stringify({avatar})});
+    const result=await response.json();
+    if(response.status===401){clearLocalMembership();openJoinModal();throw new Error(result.error||'Сессия закончилась. Войди снова.')}
+    if(!response.ok)throw new Error(result.error||'Не удалось изменить аватар.');
+    await loadMembers();
+    await loadPosts();
+    const refreshed=adminProfiles[normalizedName(profile.name)]||profile;
+    openAdminProfile(refreshed);
+   }catch(error){
+    status.textContent=error.message||'Не удалось изменить аватар.';
+    avatarButton.disabled=false;avatarButton.textContent='Сменить аватар';
+   }finally{avatarPicker.value=''}
+  });
+  avatarActions.append(avatarButton,avatarPicker);
+  const avatarHint=document.createElement('div');avatarHint.className='admin-profile-status';avatarHint.textContent='JPG, PNG или WebP. Изображение будет автоматически уменьшено.';
   const aboutLabel=document.createElement('label');aboutLabel.textContent='О себе';
   const aboutInput=document.createElement('textarea');aboutInput.maxLength=500;aboutInput.placeholder='Расскажи немного о себе…';aboutInput.value=profile.bio||'';
   const count=document.createElement('div');count.className='admin-profile-status';count.textContent=aboutInput.value.length+'/500 символов';
@@ -582,7 +608,7 @@ function openAdminProfile(profile){
   const status=document.createElement('div');status.className='admin-profile-status';status.setAttribute('role','status');
   save.addEventListener('click',()=>saveAdminProfileChanges(profile,aboutInput,tgInput,save,remove,status));
   remove.addEventListener('click',async()=>{tgInput.value='';await saveAdminProfileChanges(profile,aboutInput,tgInput,save,remove,status)});
-  actions.append(save,remove);editor.append(editLabel,aboutLabel,aboutInput,count,tgLabel,tgInput,actions,status);root.append(editor);
+  actions.append(save,remove);editor.append(editLabel,avatarActions,avatarHint,aboutLabel,aboutInput,count,tgLabel,tgInput,actions,status);root.append(editor);
  }
  modal.hidden=false;
 }
@@ -861,26 +887,6 @@ function renderMembers(data){
      editor.append(input,save,cancel);
      name.append(add,editor);
     }
-   }
-   if(member.id===currentMemberId()){
-    const edit=document.createElement('button');edit.type='button';edit.className='member-avatar-edit';edit.textContent='Сменить аватар';
-    const picker=document.createElement('input');picker.type='file';picker.accept='image/jpeg,image/png,image/webp';picker.style.display='none';
-    edit.addEventListener('click',()=>picker.click());
-    picker.addEventListener('change',async()=>{
-     const file=picker.files?.[0];if(!file)return;
-     edit.disabled=true;edit.textContent='Сохраняем…';
-     try{
-      const avatar=await prepareMemberAvatar(file);
-      const response=await fetch('/api/members/avatar',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json',...profileAuthHeaders()},body:JSON.stringify({avatar})});
-      const result=await response.json();
-      if(response.status===401){clearLocalMembership();openJoinModal();throw new Error(result.error||'Сессия закончилась. Войди снова.')}
-      if(!response.ok)throw new Error(result.error||'Не удалось изменить аватар.');
-      await loadMembers();
-      await loadPosts();
-     }catch(error){alert(error.message||'Не удалось изменить аватар.');if(edit.isConnected){edit.disabled=false;edit.textContent='Сменить аватар'}}
-     finally{picker.value=''}
-    });
-    name.append(edit,picker);
    }
    row.append(avatar,name);
    if(currentMemberIsAdmin&&member.id!==currentMemberId()&&!member.isOwner){
