@@ -108,6 +108,35 @@ async function getRequestMember(env, request, tokenOverride) {
   return await verifyMemberToken(env, token) || await verifyAdminToken(env, token);
 }
 
+function buildReplyTrees(rows, likedReplyIds) {
+  const nodes = new Map();
+  const rootsByComment = new Map();
+  (rows || []).forEach(reply => {
+    nodes.set(reply.id, {
+      id: reply.id,
+      commentId: reply.comment_id,
+      parentReplyId: reply.parent_reply_id || null,
+      authorId: reply.author_id,
+      authorName: reply.author_name,
+      body: reply.body,
+      createdAt: reply.created_at,
+      likesCount: Number(reply.likes_count || 0),
+      likedByMe: likedReplyIds.has(reply.id),
+      replies: []
+    });
+  });
+  nodes.forEach(reply => {
+    const parent = reply.parentReplyId ? nodes.get(reply.parentReplyId) : null;
+    if (parent && parent.commentId === reply.commentId) {
+      parent.replies.push(reply);
+    } else {
+      if (!rootsByComment.has(reply.commentId)) rootsByComment.set(reply.commentId, []);
+      rootsByComment.get(reply.commentId).push(reply);
+    }
+  });
+  return rootsByComment;
+}
+
 async function getWallPosts(env, memberId = null) {
   const postScope = "(SELECT id FROM community_posts ORDER BY created_at DESC LIMIT 100)";
   const [postsResult, commentsResult, postFilesResult, commentFilesResult, repliesResult] = await Promise.all([
@@ -115,7 +144,7 @@ async function getWallPosts(env, memberId = null) {
     env.DB.prepare("SELECT id, post_id, author_name, body, created_at, likes_count FROM post_comments WHERE post_id IN " + postScope + " ORDER BY created_at ASC LIMIT 2000").all(),
     env.DB.prepare("SELECT pa.post_id, mf.id, mf.file_name, mf.mime_type, mf.size_bytes FROM post_attachments pa JOIN media_files mf ON mf.id = pa.media_id WHERE pa.post_id IN " + postScope + " ORDER BY pa.position ASC").all(),
     env.DB.prepare("SELECT ca.comment_id, mf.id, mf.file_name, mf.mime_type, mf.size_bytes FROM comment_attachments ca JOIN media_files mf ON mf.id = ca.media_id WHERE ca.comment_id IN (SELECT id FROM post_comments WHERE post_id IN " + postScope + ") ORDER BY ca.position ASC").all(),
-    env.DB.prepare("SELECT r.id, r.comment_id, r.author_id, r.author_name, r.body, r.created_at, r.likes_count FROM comment_replies r WHERE r.comment_id IN (SELECT id FROM post_comments WHERE post_id IN " + postScope + ") ORDER BY r.created_at ASC LIMIT 4000").all()
+    env.DB.prepare("SELECT r.id, r.comment_id, r.parent_reply_id, r.author_id, r.author_name, r.body, r.created_at, r.likes_count FROM comment_replies r WHERE r.comment_id IN (SELECT id FROM post_comments WHERE post_id IN " + postScope + ") ORDER BY r.created_at ASC LIMIT 8000").all()
   ]);
   const posts = postsResult.results || [];
   if (!posts.length) return { posts: [] };
@@ -144,14 +173,7 @@ async function getWallPosts(env, memberId = null) {
     if (!commentAttachments.has(file.comment_id)) commentAttachments.set(file.comment_id, []);
     commentAttachments.get(file.comment_id).push({ id: file.id, fileName: file.file_name, mimeType: file.mime_type, sizeBytes: Number(file.size_bytes || 0) });
   });
-  const repliesByComment = new Map();
-  (repliesResult.results || []).forEach(reply => {
-    if (!repliesByComment.has(reply.comment_id)) repliesByComment.set(reply.comment_id, []);
-    repliesByComment.get(reply.comment_id).push({
-      id: reply.id, authorId: reply.author_id, authorName: reply.author_name, body: reply.body,
-      createdAt: reply.created_at, likesCount: Number(reply.likes_count || 0), likedByMe: replyLikesByMe.has(reply.id)
-    });
-  });
+  const repliesByComment = buildReplyTrees(repliesResult.results || [], replyLikesByMe);
   const commentsByPost = new Map();
   (commentsResult.results || []).forEach(comment => {
     if (!commentsByPost.has(comment.post_id)) commentsByPost.set(comment.post_id, []);
@@ -197,7 +219,7 @@ async function getCommunityAlbums(env, memberId = null) {
       ? env.DB.prepare("SELECT item_id FROM album_item_likes WHERE member_id = ?").bind(memberId).all()
       : Promise.resolve({ results: [] }),
     env.DB.prepare(
-      "SELECT id, comment_id, author_id, author_name, body, created_at, likes_count FROM comment_replies " +
+      "SELECT id, comment_id, parent_reply_id, author_id, author_name, body, created_at, likes_count FROM comment_replies " +
       "WHERE comment_id IN (SELECT id FROM album_item_comments WHERE item_id IN (SELECT id FROM album_items)) " +
       "ORDER BY created_at ASC LIMIT 24000"
     ).all(),
@@ -209,21 +231,8 @@ async function getCommunityAlbums(env, memberId = null) {
       ).bind(memberId).all()
       : Promise.resolve({ results: [] })
   ]);
-  const repliesByComment = new Map();
   const likedReplies = new Set((replyLikesResult.results || []).map(row => row.reply_id));
-  (repliesResult.results || []).forEach(reply => {
-    if (!repliesByComment.has(reply.comment_id)) repliesByComment.set(reply.comment_id, []);
-    repliesByComment.get(reply.comment_id).push({
-      id: reply.id,
-      commentId: reply.comment_id,
-      authorId: reply.author_id,
-      authorName: reply.author_name,
-      body: reply.body,
-      createdAt: reply.created_at,
-      likesCount: Number(reply.likes_count || 0),
-      likedByMe: likedReplies.has(reply.id)
-    });
-  });
+  const repliesByComment = buildReplyTrees(repliesResult.results || [], likedReplies);
   const commentLikeCounts = new Map((commentLikeCountsResult.results || []).map(row => [row.comment_id, Number(row.likes_count || 0)]));
   const likedCommentsByMe = new Set((commentLikesByMeResult.results || []).map(row => row.comment_id));
   const commentsByItem = new Map();
@@ -1105,17 +1114,23 @@ export default {
       if (!body || body.length > 500) return json({ error: "Ответ должен содержать от 1 до 500 символов." }, 400);
       const comment = await env.DB.prepare("SELECT id FROM album_item_comments WHERE id = ?").bind(commentId).first();
       if (!comment) return json({ error: "Комментарий уже удалён." }, 404);
+      const parentReplyId = typeof payload?.parentReplyId === "string" ? payload.parentReplyId : null;
+      if (parentReplyId && parentReplyId.length > 100) return json({ error: "Ответ не найден." }, 400);
+      if (parentReplyId) {
+        const parent = await env.DB.prepare("SELECT id, comment_id FROM comment_replies WHERE id = ?").bind(parentReplyId).first();
+        if (!parent || parent.comment_id !== commentId) return json({ error: "Ответ уже удалён или относится к другому комментарию." }, 404);
+      }
       const id = crypto.randomUUID();
       const createdAt = new Date().toISOString();
       try {
         await env.DB.prepare(
-          "INSERT INTO comment_replies (id, comment_id, author_id, author_name, body, created_at, likes_count) VALUES (?, ?, ?, ?, ?, ?, 0)"
-        ).bind(id, commentId, member.id, member.name, body, createdAt).run();
+          "INSERT INTO comment_replies (id, comment_id, parent_reply_id, author_id, author_name, body, created_at, likes_count) VALUES (?, ?, ?, ?, ?, ?, ?, 0)"
+        ).bind(id, commentId, parentReplyId, member.id, member.name, body, createdAt).run();
         return json({
           success: true,
           reply: {
-            id, commentId, authorId: member.id, authorName: member.name, body,
-            createdAt, likesCount: 0, likedByMe: false
+            id, commentId, parentReplyId, authorId: member.id, authorName: member.name, body,
+            createdAt, likesCount: 0, likedByMe: false, replies: []
           }
         }, 201);
       } catch {
@@ -1321,13 +1336,19 @@ export default {
       if (!body || body.length > 500) return json({ error: "Ответ должен содержать от 1 до 500 символов." }, 400);
       const comment = await env.DB.prepare("SELECT id FROM post_comments WHERE id = ?").bind(commentId).first();
       if (!comment) return json({ error: "Комментарий уже удалён." }, 404);
+      const parentReplyId = typeof payload?.parentReplyId === "string" ? payload.parentReplyId : null;
+      if (parentReplyId && parentReplyId.length > 100) return json({ error: "Ответ не найден." }, 400);
+      if (parentReplyId) {
+        const parent = await env.DB.prepare("SELECT id, comment_id FROM comment_replies WHERE id = ?").bind(parentReplyId).first();
+        if (!parent || parent.comment_id !== commentId) return json({ error: "Ответ уже удалён или относится к другому комментарию." }, 404);
+      }
       const id = crypto.randomUUID();
       const createdAt = new Date().toISOString();
       try {
         await env.DB.prepare(
-          "INSERT INTO comment_replies (id, comment_id, author_id, author_name, body, created_at, likes_count) VALUES (?, ?, ?, ?, ?, ?, 0)"
-        ).bind(id, commentId, member.id, member.name, body, createdAt).run();
-        return json({ success: true, reply: { id, commentId, authorName: member.name, body, createdAt, likesCount: 0, likedByMe: false } }, 201);
+          "INSERT INTO comment_replies (id, comment_id, parent_reply_id, author_id, author_name, body, created_at, likes_count) VALUES (?, ?, ?, ?, ?, ?, ?, 0)"
+        ).bind(id, commentId, parentReplyId, member.id, member.name, body, createdAt).run();
+        return json({ success: true, reply: { id, commentId, parentReplyId, authorName: member.name, body, createdAt, likesCount: 0, likedByMe: false, replies: [] } }, 201);
       } catch {
         return json({ error: "Не удалось сохранить ответ." }, 500);
       }
