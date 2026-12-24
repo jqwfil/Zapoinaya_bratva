@@ -259,6 +259,49 @@ body.dark .member-avatar-edit:hover{background:#3a4b5e}
 .media-viewer-trigger:hover{background:#eaf1f8}
 body.dark .media-viewer-trigger{background:#303d4b;border-color:#48596a;color:#c5d5e5}
 @media(max-width:600px){.media-viewer{padding:58px 8px 18px}.media-viewer-image,.media-viewer-video{max-width:98vw;max-height:calc(100vh - 120px)}}
+
+/* Administrator mini profiles */
+.admin-profile-modal[hidden]{display:none}
+.admin-profile-modal{position:fixed;inset:0;z-index:10001;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(5,10,16,.72);box-sizing:border-box}
+.admin-profile-card{position:relative;width:min(460px,100%);max-height:calc(100vh - 36px);overflow:auto;background:#fff;border:1px solid #dfe5eb;border-radius:8px;box-shadow:0 18px 60px #0005;padding:22px;color:#3d4a57}
+.admin-profile-close{position:absolute;top:10px;right:11px;width:32px;height:32px;border:0;border-radius:50%;background:#eef2f6;color:#536273;font-size:23px;cursor:pointer}
+.admin-profile-head{display:flex;align-items:center;gap:15px;padding:4px 34px 16px 0;border-bottom:1px solid #e8edf2}
+.admin-profile-avatar{width:108px;height:108px;flex:none;border-radius:50%;object-fit:cover;background:#dce5ed;border:3px solid #e7edf3}
+.admin-profile-avatar-fallback{display:grid;place-items:center;color:#55718f;font-size:34px;font-weight:700}
+.admin-profile-name{font-size:19px;font-weight:700;color:#42648b;overflow-wrap:anywhere}
+.admin-profile-role{display:inline-block;margin-top:6px;padding:3px 7px;border-radius:4px;background:#e8eef5;color:#58799b;font-size:10px}
+.admin-profile-section{padding:14px 0 2px}
+.admin-profile-label{margin-bottom:6px;color:#8794a2;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+.admin-profile-bio{font-size:13px;line-height:1.55;color:#485665;white-space:pre-wrap;overflow-wrap:anywhere}
+.admin-profile-empty{color:#9aa5b0;font-size:12px;font-style:italic}
+.admin-profile-telegram{display:inline-flex;align-items:center;gap:7px;margin-top:3px;color:#4276a8;text-decoration:none;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.admin-profile-telegram:hover{text-decoration:underline}
+.admin-profile-edit{margin-top:16px;padding:13px;border:1px solid #e4e9ef;border-radius:6px;background:#f7f9fb}
+.admin-profile-edit textarea,.admin-profile-edit input{display:block;width:100%;box-sizing:border-box;margin:5px 0 11px;padding:9px 10px;border:1px solid #d4dce4;border-radius:4px;background:#fff;color:#354454;font:13px Arial}
+.admin-profile-edit textarea{min-height:84px;resize:vertical;line-height:1.45}
+.admin-profile-edit-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.admin-profile-save,.admin-profile-remove-link{border:0;border-radius:4px;padding:8px 11px;background:#557da4;color:#fff;font:12px Arial;cursor:pointer}
+.admin-profile-remove-link{background:#e8edf2;color:#596a7b}
+.admin-profile-save:disabled,.admin-profile-remove-link:disabled{opacity:.55;cursor:default}
+.admin-profile-status{min-height:16px;margin-top:7px;color:#8794a2;font-size:11px}
+.member-profile-trigger{border:0;padding:0;background:transparent;color:inherit;font:inherit;cursor:pointer;text-align:inherit}
+.member-profile-trigger:hover{text-decoration:underline}
+.member-profile-trigger:focus-visible,.admin-profile-close:focus-visible{outline:2px solid #6f9bc5;outline-offset:3px}
+.post-avatar.admin-profile-trigger,.mini.admin-profile-trigger{cursor:pointer}
+.trigger-author{cursor:pointer}
+.trigger-author:hover{text-decoration:underline}
+body.dark .admin-profile-card{background:#202833;border-color:#394655;color:#dce4ed}
+body.dark .admin-profile-head{border-color:#394655}
+body.dark .admin-profile-close{background:#354252;color:#d2deea}
+body.dark .admin-profile-name{color:#c3d8ed}
+body.dark .admin-profile-role{background:#35475a;color:#c4d8ef}
+body.dark .admin-profile-bio{color:#d1dbe5}
+body.dark .admin-profile-empty{color:#9ba9b8}
+body.dark .admin-profile-telegram{color:#a9c7e5}
+body.dark .admin-profile-edit{background:#252f3b;border-color:#394655}
+body.dark .admin-profile-edit textarea,body.dark .admin-profile-edit input{background:#1a222c;color:#e4ebf3;border-color:#4b5a69}
+body.dark .admin-profile-remove-link{background:#354252;color:#d2deea}
+body.dark .admin-profile-status{color:#9ba9b8}
 </style></head>
 <body>
 <div class="top"><div class="topin"><div class="vkmark">vk</div><input class="search" placeholder="Поиск по сайту"><div class="topright">сообщество друзей · 2017</div><button type="button" class="theme-toggle" id="themeToggle" aria-label="Переключить тему" title="Переключить тему">🌙 Тёмная тема</button></div></div>
@@ -351,6 +394,12 @@ body.dark .media-viewer-trigger{background:#303d4b;border-color:#48596a;color:#c
 <button type="button" class="btn join-submit" id="joinSubmit">Вступить и открыть сайт</button>
 <button type="button" class="btn mutedbtn join-later" id="joinLater">Пока просто смотреть анонимно</button>
 </div></div>
+<div id="adminProfileModal" class="admin-profile-modal" hidden role="dialog" aria-modal="true" aria-label="Профиль администратора">
+<div class="admin-profile-card">
+<button type="button" class="admin-profile-close" id="adminProfileClose" aria-label="Закрыть профиль">×</button>
+<div id="adminProfileContent"></div>
+</div>
+</div>
 <div id="mediaViewer" class="media-viewer" hidden role="dialog" aria-modal="true" aria-label="Просмотр медиа">
 <button type="button" class="media-viewer-close" id="mediaViewerClose" aria-label="Закрыть просмотр">×</button>
 <div class="media-viewer-stage" id="mediaViewerStage"></div>
@@ -470,15 +519,21 @@ function applyAuthorIdentity(top,author){
  const profile=adminProfiles[normalizedName(author)];
  if(!profile)return;
  top.textContent='';
+ const open=()=>openAdminProfile(profile);
  if(profile.avatar){
-  const avatar=document.createElement('img');avatar.className='post-avatar';avatar.src=profile.avatar;avatar.alt='Аватар '+author;top.append(avatar);
+  const avatar=document.createElement('img');avatar.className='post-avatar admin-profile-trigger';avatar.src=profile.avatar;avatar.alt='Открыть профиль '+author;avatar.tabIndex=0;avatar.setAttribute('role','button');avatar.title='Открыть мини-профиль';
+  avatar.addEventListener('click',open);avatar.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open()}});
+  top.append(avatar);
  }else{
-  const avatar=document.createElement('div');avatar.className='mini';avatar.textContent='🙂';top.append(avatar);
+  const avatar=document.createElement('div');avatar.className='mini admin-profile-trigger';avatar.textContent='🙂';avatar.tabIndex=0;avatar.setAttribute('role','button');avatar.title='Открыть мини-профиль';
+  avatar.addEventListener('click',open);avatar.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open()}});
+  top.append(avatar);
  }
- const authorWrap=document.createElement('span');authorWrap.className='post-author';
+ const authorWrap=document.createElement('span');authorWrap.className='post-author admin-profile-trigger';authorWrap.tabIndex=0;authorWrap.setAttribute('role','button');authorWrap.title='Открыть мини-профиль';
  const name=document.createElement('span');name.textContent=author;
  const role=document.createElement('span');role.className='role-badge';role.textContent=profile.role;
- authorWrap.append(name,role);top.append(authorWrap);
+ authorWrap.append(name,role);authorWrap.addEventListener('click',open);authorWrap.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open()}});
+ top.append(authorWrap);
 }
 
 let selectedMemberAvatarFile=null;
@@ -688,7 +743,7 @@ function renderMembers(data){
  const admins=members.filter(member=>member.isAdmin===true);
  const regular=members.filter(member=>member.isAdmin!==true);
  Object.keys(adminProfiles).forEach(key=>delete adminProfiles[key]);
- admins.forEach(member=>{adminProfiles[normalizedName(member.name)]={avatar:member.avatar||null,role:member.isOwner?'Владелец':'Администратор'}});
+ admins.forEach(member=>{adminProfiles[normalizedName(member.name)]={id:member.id,name:member.name,avatar:member.avatar||null,bio:member.bio||'',telegramUrl:member.telegramUrl||null,role:member.isOwner?'Владелец':'Администратор',isOwner:member.isOwner===true}});
  $('#adminGroup').hidden=admins.length===0;
  $('#members').textContent=String(data.count??members.length);
  $('#memberSummary').textContent=(data.count??members.length)+' человек в сообществе';
@@ -705,7 +760,18 @@ function renderMembers(data){
    }else{
     avatar.textContent=(member.name||'?').trim().slice(0,1).toUpperCase();
    }
-   const name=document.createElement('div');name.className='member-name';name.textContent=member.name;
+   if(member.isAdmin){
+    avatar.classList.add('admin-profile-trigger');avatar.tabIndex=0;avatar.setAttribute('role','button');avatar.title='Открыть мини-профиль';
+    avatar.addEventListener('click',()=>openAdminProfile(adminProfiles[normalizedName(member.name)]));
+    avatar.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openAdminProfile(adminProfiles[normalizedName(member.name)])}});
+   }
+   const name=document.createElement('div');name.className='member-name';
+   if(member.isAdmin){
+    const profileLink=document.createElement('button');profileLink.type='button';profileLink.className='member-profile-trigger';profileLink.textContent=member.name;
+    profileLink.addEventListener('click',()=>openAdminProfile(adminProfiles[normalizedName(member.name)]));
+    name.append(profileLink);
+   }else{name.textContent=member.name}
+
    if(member.isAdmin){
     const role=document.createElement('span');role.className='member-admin'+(member.isOwner?' member-owner':'');role.textContent=member.isOwner?'Владелец':'Администратор';name.append(role);
     if(typeof member.telegramUrl==='string'&&member.telegramUrl){
@@ -958,7 +1024,7 @@ function makeReplyForm(){
 function createReplyNode(reply){
  const row=document.createElement('div');row.className='comment-reply';row.dataset.replyId=reply.id;
  const line=document.createElement('div');line.className='comment-reply-line';
- const author=document.createElement('strong');author.textContent=reply.authorName||'Участник';
+ const author=document.createElement('strong');decorateCommentAuthor(author,reply.authorName||'Участник');
  const body=document.createElement('span');body.textContent=reply.body||'';
  line.append(author,body);
  const actions=document.createElement('div');actions.className='comment-reply-actions';
@@ -1049,7 +1115,12 @@ function addDeleteControl(target,label){
 }
 function decorateCommentAuthor(node,author){
  const profile=adminProfiles[normalizedName(author)];node.textContent=author;
- if(profile){node.classList.add('trigger-author');const role=document.createElement('span');role.className='role-badge';role.textContent=profile.role;node.append(role)}
+ if(profile){
+  node.classList.add('trigger-author');node.tabIndex=0;node.setAttribute('role','button');node.title='Открыть мини-профиль';
+  const role=document.createElement('span');role.className='role-badge';role.textContent=profile.role;node.append(role);
+  node.addEventListener('click',()=>openAdminProfile(profile));
+  node.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openAdminProfile(profile)}});
+ }
 }
 function createCommentForm(){
  const form=document.createElement('div');form.className='comment-form';
