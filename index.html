@@ -304,7 +304,7 @@ body.dark .admin-profile-edit{background:#252f3b;border-color:#394655}
 body.dark .admin-profile-edit textarea,body.dark .admin-profile-edit input{background:#1a222c;color:#e4ebf3;border-color:#4b5a69}
 body.dark .admin-profile-remove-link{background:#354252;color:#d2deea}
 body.dark .admin-profile-status{color:#9ba9b8}
-.avatar-crop-editor{margin-top:12px;padding:12px;border:1px solid #dfe6ed;border-radius:6px;background:#f8fafc}
+.avatar-crop-editor{flex:1 0 100%;width:100%;box-sizing:border-box;margin-top:12px;padding:12px;border:1px solid #dfe6ed;border-radius:6px;background:#f8fafc}
 .avatar-crop-title{font-size:13px;font-weight:700;color:#496b8e;margin-bottom:4px}
 .avatar-crop-hint{font-size:11px;line-height:1.45;color:#8794a2;margin-bottom:10px}
 .avatar-crop-canvas{display:block;width:220px;height:220px;max-width:70vw;margin:0 auto 12px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #cbd6e0;cursor:grab;touch-action:none;background:#202833}
@@ -637,7 +637,7 @@ function openAdminProfile(profile){
   const editLabel=document.createElement('div');editLabel.className='admin-profile-label';editLabel.textContent='Редактирование профиля';
   const avatarActions=document.createElement('div');avatarActions.className='admin-profile-avatar-actions';
   const avatarButton=document.createElement('button');avatarButton.type='button';avatarButton.className='admin-profile-avatar-button';avatarButton.textContent='Сменить аватар';
-  const avatarPicker=document.createElement('input');avatarPicker.type='file';avatarPicker.accept='image/jpeg,image/png,image/webp';avatarPicker.hidden=true;
+  const avatarPicker=document.createElement('input');avatarPicker.type='file';avatarPicker.accept='image/jpeg,image/png,image/webp';avatarPicker.hidden=true;avatarPicker.style.setProperty('display','none','important');
   avatarButton.addEventListener('click',()=>avatarPicker.click());
   avatarPicker.addEventListener('change',async()=>{
    const file=avatarPicker.files?.[0];if(!file)return;
@@ -661,7 +661,7 @@ function openAdminProfile(profile){
    finally{avatarPicker.value=''}
   });
   avatarActions.append(avatarButton,avatarPicker);
-  const avatarHint=document.createElement('div');avatarHint.className='admin-profile-status';avatarHint.textContent='JPG, PNG или WebP. Изображение будет автоматически уменьшено.';
+  const avatarHint=document.createElement('div');avatarHint.className='admin-profile-status';avatarHint.textContent='Выбери JPG, PNG или WebP. После выбора откроется редактор кадрирования.';
   const aboutLabel=document.createElement('label');aboutLabel.textContent='О себе';
   const aboutInput=document.createElement('textarea');aboutInput.maxLength=500;aboutInput.placeholder='Расскажи немного о себе…';aboutInput.value=profile.bio||'';
   const count=document.createElement('div');count.className='admin-profile-status';count.textContent=aboutInput.value.length+'/500 символов';
