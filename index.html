@@ -1104,6 +1104,7 @@ async function saveOwnMemberName(profile,input,button,status){
   profile.name=data.member.name;
   await loadMembers();
   await loadPosts();
+  if(openedAlbum)await openAlbum(openedAlbum);
   refreshJoinButton();
   const updated=Object.values(adminProfiles).find(item=>item.id===profile.id)||profile;
   openAdminProfile(updated);
