@@ -110,21 +110,11 @@ async function getRequestMember(env, request, tokenOverride) {
 async function getWallPosts(env, memberId = null) {
   const postScope = "(SELECT id FROM community_posts ORDER BY created_at DESC LIMIT 100)";
   const [postsResult, commentsResult, postFilesResult, commentFilesResult, repliesResult] = await Promise.all([
-    env.DB.prepare(
-      "SELECT id, author_name, kind, message, created_at, likes_count FROM community_posts ORDER BY created_at DESC LIMIT 100"
-    ).all(),
-    env.DB.prepare(
-      "SELECT id, post_id, author_name, body, created_at, likes_count FROM post_comments WHERE post_id IN " + postScope + " ORDER BY created_at ASC LIMIT 2000"
-    ).all(),
-    env.DB.prepare(
-      "SELECT pa.post_id, mf.id, mf.file_name, mf.mime_type, mf.size_bytes FROM post_attachments pa JOIN media_files mf ON mf.id = pa.media_id WHERE pa.post_id IN " + postScope + " ORDER BY pa.position ASC"
-    ).all(),
-    env.DB.prepare(
-      "SELECT ca.comment_id, mf.id, mf.file_name, mf.mime_type, mf.size_bytes FROM comment_attachments ca JOIN media_files mf ON mf.id = ca.media_id WHERE ca.comment_id IN (SELECT id FROM post_comments WHERE post_id IN " + postScope + ") ORDER BY ca.position ASC"
-    ).all(),
-    env.DB.prepare(
-      "SELECT r.id, r.comment_id, r.author_id, r.author_name, r.body, r.created_at, r.likes_count FROM comment_replies r WHERE r.comment_id IN (SELECT id FROM post_comments WHERE post_id IN " + postScope + ") ORDER BY r.created_at ASC LIMIT 4000"
-    ).all()
+    env.DB.prepare("SELECT id, author_name, kind, message, created_at, likes_count FROM community_posts ORDER BY created_at DESC LIMIT 100").all(),
+    env.DB.prepare("SELECT id, post_id, author_name, body, created_at, likes_count FROM post_comments WHERE post_id IN " + postScope + " ORDER BY created_at ASC LIMIT 2000").all(),
+    env.DB.prepare("SELECT pa.post_id, mf.id, mf.file_name, mf.mime_type, mf.size_bytes FROM post_attachments pa JOIN media_files mf ON mf.id = pa.media_id WHERE pa.post_id IN " + postScope + " ORDER BY pa.position ASC").all(),
+    env.DB.prepare("SELECT ca.comment_id, mf.id, mf.file_name, mf.mime_type, mf.size_bytes FROM comment_attachments ca JOIN media_files mf ON mf.id = ca.media_id WHERE ca.comment_id IN (SELECT id FROM post_comments WHERE post_id IN " + postScope + ") ORDER BY ca.position ASC").all(),
+    env.DB.prepare("SELECT r.id, r.comment_id, r.author_id, r.author_name, r.body, r.created_at, r.likes_count FROM comment_replies r WHERE r.comment_id IN (SELECT id FROM post_comments WHERE post_id IN " + postScope + ") ORDER BY r.created_at ASC LIMIT 4000").all()
   ]);
   const posts = postsResult.results || [];
   if (!posts.length) return { posts: [] };
@@ -134,15 +124,9 @@ async function getWallPosts(env, memberId = null) {
   const replyLikesByMe = new Set();
   if (memberId) {
     const [postLikes, commentLikes, replyLikes] = await Promise.all([
-      env.DB.prepare(
-        "SELECT post_id FROM post_likes WHERE member_id = ? AND post_id IN " + postScope
-      ).bind(memberId).all(),
-      env.DB.prepare(
-        "SELECT comment_id FROM comment_likes WHERE member_id = ? AND comment_id IN (SELECT id FROM post_comments WHERE post_id IN " + postScope + ")"
-      ).bind(memberId).all(),
-      env.DB.prepare(
-        "SELECT reply_id FROM reply_likes WHERE member_id = ? AND reply_id IN (SELECT id FROM comment_replies WHERE comment_id IN (SELECT id FROM post_comments WHERE post_id IN " + postScope + "))"
-      ).bind(memberId).all()
+      env.DB.prepare("SELECT post_id FROM post_likes WHERE member_id = ? AND post_id IN " + postScope).bind(memberId).all(),
+      env.DB.prepare("SELECT comment_id FROM comment_likes WHERE member_id = ? AND comment_id IN (SELECT id FROM post_comments WHERE post_id IN " + postScope + ")").bind(memberId).all(),
+      env.DB.prepare("SELECT reply_id FROM reply_likes WHERE member_id = ? AND reply_id IN (SELECT id FROM comment_replies WHERE comment_id IN (SELECT id FROM post_comments WHERE post_id IN " + postScope + "))").bind(memberId).all()
     ]);
     (postLikes.results || []).forEach(row => postLikesByMe.add(row.post_id));
     (commentLikes.results || []).forEach(row => commentLikesByMe.add(row.comment_id));
@@ -152,96 +136,35 @@ async function getWallPosts(env, memberId = null) {
   const postAttachments = new Map();
   (postFilesResult.results || []).forEach(file => {
     if (!postAttachments.has(file.post_id)) postAttachments.set(file.post_id, []);
-    postAttachments.get(file.post_id).push({
-      id: file.id, fileName: file.file_name, mimeType: file.mime_type, sizeBytes: Number(file.size_bytes || 0)
-    });
+    postAttachments.get(file.post_id).push({ id: file.id, fileName: file.file_name, mimeType: file.mime_type, sizeBytes: Number(file.size_bytes || 0) });
   });
   const commentAttachments = new Map();
   (commentFilesResult.results || []).forEach(file => {
     if (!commentAttachments.has(file.comment_id)) commentAttachments.set(file.comment_id, []);
-    commentAttachments.get(file.comment_id).push({
-      id: file.id, fileName: file.file_name, mimeType: file.mime_type, sizeBytes: Number(file.size_bytes || 0)
-    });
+    commentAttachments.get(file.comment_id).push({ id: file.id, fileName: file.file_name, mimeType: file.mime_type, sizeBytes: Number(file.size_bytes || 0) });
   });
   const repliesByComment = new Map();
   (repliesResult.results || []).forEach(reply => {
     if (!repliesByComment.has(reply.comment_id)) repliesByComment.set(reply.comment_id, []);
     repliesByComment.get(reply.comment_id).push({
-      id: reply.id,
-      authorId: reply.author_id,
-      authorName: reply.author_name,
-      body: reply.body,
-      createdAt: reply.created_at,
-      likesCount: Number(reply.likes_count || 0),
-      likedByMe: replyLikesByMe.has(reply.id)
+      id: reply.id, authorId: reply.author_id, authorName: reply.author_name, body: reply.body,
+      createdAt: reply.created_at, likesCount: Number(reply.likes_count || 0), likedByMe: replyLikesByMe.has(reply.id)
     });
   });
   const commentsByPost = new Map();
   (commentsResult.results || []).forEach(comment => {
     if (!commentsByPost.has(comment.post_id)) commentsByPost.set(comment.post_id, []);
     commentsByPost.get(comment.post_id).push({
-      id: comment.id,
-      authorName: comment.author_name,
-      body: comment.body,
-      createdAt: comment.created_at,
-      attachments: commentAttachments.get(comment.id) || [],
-      likesCount: Number(comment.likes_count || 0),
-      likedByMe: commentLikesByMe.has(comment.id),
-      replies: repliesByComment.get(comment.id) || []
+      id: comment.id, authorName: comment.author_name, body: comment.body, createdAt: comment.created_at,
+      attachments: commentAttachments.get(comment.id) || [], likesCount: Number(comment.likes_count || 0),
+      likedByMe: commentLikesByMe.has(comment.id), replies: repliesByComment.get(comment.id) || []
     });
   });
   return {
     posts: posts.map(post => ({
-      id: post.id,
-      authorName: post.author_name,
-      kind: post.kind,
-      message: post.message,
-      createdAt: post.created_at,
-      likesCount: Number(post.likes_count || 0),
-      likedByMe: postLikesByMe.has(post.id),
-      attachments: postAttachments.get(post.id) || [],
-      comments: commentsByPost.get(post.id) || []
-    }))
-  };
-}
-  const postsResult = await env.DB.prepare(
-    "SELECT id, author_name, kind, message, created_at, likes_count FROM community_posts ORDER BY created_at DESC LIMIT 100"
-  ).all();
-  const posts = postsResult.results || [];
-  if (!posts.length) return { posts: [] };
-
-  const ids = posts.map(post => post.id);
-  const placeholders = ids.map(() => "?").join(",");
-  const commentsResult = await env.DB.prepare(
-    "SELECT id, post_id, author_name, body, created_at FROM post_comments WHERE post_id IN (" + placeholders + ") ORDER BY created_at ASC LIMIT 1000"
-  ).bind(...ids).all();
-  const likedIds = new Set();
-  if (memberId) {
-    const likesResult = await env.DB.prepare(
-      "SELECT post_id FROM post_likes WHERE member_id = ? AND post_id IN (" + placeholders + ")"
-    ).bind(memberId, ...ids).all();
-    (likesResult.results || []).forEach(row => likedIds.add(row.post_id));
-  }
-  const commentsByPost = new Map();
-  (commentsResult.results || []).forEach(comment => {
-    if (!commentsByPost.has(comment.post_id)) commentsByPost.set(comment.post_id, []);
-    commentsByPost.get(comment.post_id).push({
-      id: comment.id,
-      authorName: comment.author_name,
-      body: comment.body,
-      createdAt: comment.created_at
-    });
-  });
-  return {
-    posts: posts.map(post => ({
-      id: post.id,
-      authorName: post.author_name,
-      kind: post.kind,
-      message: post.message,
-      createdAt: post.created_at,
-      likesCount: Number(post.likes_count || 0),
-      likedByMe: likedIds.has(post.id),
-      comments: commentsByPost.get(post.id) || []
+      id: post.id, authorName: post.author_name, kind: post.kind, message: post.message,
+      createdAt: post.created_at, likesCount: Number(post.likes_count || 0), likedByMe: postLikesByMe.has(post.id),
+      attachments: postAttachments.get(post.id) || [], comments: commentsByPost.get(post.id) || []
     }))
   };
 }
