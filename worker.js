@@ -319,12 +319,35 @@ export default {
         }
 
         const nameKey = normalizeAdminName(name);
+        const invite = await env.DB.prepare(
+          "SELECT id, code_hash, used_by_member_id FROM admin_invites WHERE name_key = ? LIMIT 1"
+        ).bind(nameKey).first();
+        const inviteCode = typeof payload?.adminInviteCode === "string" ? payload.adminInviteCode.trim() : "";
+        let invitedAdmin = false;
+        let inviteId = null;
+
+        if (invite) {
+          if (!inviteCode || await sha256Hex(inviteCode) !== invite.code_hash) {
+            return json({ error: "Для этого имени нужен персональный код приглашения администратора." }, 403);
+          }
+          if (invite.used_by_member_id) {
+            const existingInvitedMember = await env.DB.prepare(
+              "SELECT id FROM members WHERE id = ? LIMIT 1"
+            ).bind(invite.used_by_member_id).first();
+            if (existingInvitedMember) {
+              return json({ error: "Профиль администратора уже создан. Войди с тем же именем и персональным кодом." }, 409);
+            }
+          }
+          invitedAdmin = true;
+          inviteId = invite.id;
+        }
+
         const adminIds = {
           "готтэй ненормисов": "admin-gotteya",
           "оникс котова": "admin-onyx"
         };
         const adminId = adminIds[nameKey] || null;
-        let role = "member";
+        let role = invitedAdmin ? "admin" : "member";
         let id = crypto.randomUUID();
         let telegramUrl = null;
 
@@ -338,13 +361,28 @@ export default {
         }
 
         try {
-          await env.DB.prepare(
-            "INSERT INTO members (id, name, name_key, avatar, role, telegram_url) VALUES (?, ?, ?, ?, ?, ?)"
-          ).bind(id, name, nameKey, avatar, role, telegramUrl).run();
+          if (inviteId) {
+            const now = new Date().toISOString();
+            const results = await env.DB.batch([
+              env.DB.prepare(
+                "UPDATE admin_invites SET used_by_member_id = ?, used_at = ? WHERE id = ? AND code_hash = ?"
+              ).bind(id, now, inviteId, invite.code_hash),
+              env.DB.prepare(
+                "INSERT INTO members (id, name, name_key, avatar, role, telegram_url) SELECT ?, ?, ?, ?, 'admin', NULL WHERE changes() = 1"
+              ).bind(id, name, nameKey, avatar)
+            ]);
+            if (Number(results?.[0]?.meta?.changes || 0) !== 1 || Number(results?.[1]?.meta?.changes || 0) !== 1) {
+              return json({ error: "Код администратора уже использован для другого профиля. Обратись к владельцу." }, 409);
+            }
+          } else {
+            await env.DB.prepare(
+              "INSERT INTO members (id, name, name_key, avatar, role, telegram_url) VALUES (?, ?, ?, ?, ?, ?)"
+            ).bind(id, name, nameKey, avatar, role, telegramUrl).run();
+          }
         } catch (error) {
           const message = String(error?.message || error);
           if (/unique|constraint/i.test(message)) {
-            return json({ error: "Это имя уже занято. Для входа в существующий профиль используй ту же ссылку на Telegram-канал." }, 409);
+            return json({ error: "Это имя уже занято. Войди в существующий профиль." }, 409);
           }
           return json({ error: "Не удалось сохранить регистрацию. Попробуй ещё раз." }, 500);
         }
@@ -461,6 +499,34 @@ export default {
       catch { return json({ error: "Неверные данные входа." }, 400); }
 
       const nameKey = normalizeAdminName(payload?.name);
+      const invite = await env.DB.prepare(
+        "SELECT code_hash, used_by_member_id FROM admin_invites WHERE name_key = ? LIMIT 1"
+      ).bind(nameKey).first();
+
+      if (invite) {
+        const inviteCode = typeof payload?.adminInviteCode === "string" ? payload.adminInviteCode.trim() : "";
+        if (!inviteCode || await sha256Hex(inviteCode) !== invite.code_hash) {
+          return json({ error: "Неверный персональный код администратора." }, 403);
+        }
+        if (!invite.used_by_member_id) {
+          return json({ error: "Профиль администратора ещё не зарегистрирован. Вступи с этим именем и персональным кодом." }, 404);
+        }
+        const member = await env.DB.prepare(
+          "SELECT id, name, avatar, telegram_url, role FROM members WHERE id = ? AND role = 'admin' LIMIT 1"
+        ).bind(invite.used_by_member_id).first();
+        if (!member) {
+          return json({ error: "Права администратора для этого профиля отключены владельцем." }, 403);
+        }
+        const adminToken = await createAdminSession(env, member.id);
+        const memberToken = await createMemberSession(env, member.id);
+        return json({
+          success: true,
+          member: { id: member.id, name: member.name, avatar: member.avatar, role: member.role, telegramUrl: member.telegram_url || null },
+          adminToken,
+          memberToken
+        });
+      }
+
       const adminIds = {
         "готтэй ненормисов": "admin-gotteya",
         "оникс котова": "admin-onyx"
