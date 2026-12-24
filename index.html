@@ -444,6 +444,32 @@ body.beer-modal-open{overflow:hidden}
 
 
 .avatar img{display:block;width:100%;height:100%;object-fit:cover;border-radius:2px}
+
+/* Бар Братвы: временная карточка запуска мини-игры */
+.bar-game-card{border-color:#d8c3a0}
+.bar-game-card>.cardhead{background:#fff9ed;color:#795331;border-bottom-color:#ead9bd}
+.bar-game-poster{display:grid;grid-template-columns:66px minmax(0,1fr);align-items:center;gap:12px;padding:14px;background:linear-gradient(135deg,#38261d 0%,#674329 58%,#8a5c32 100%);border:1px solid #9a7046;border-radius:4px;box-shadow:inset 0 1px #ffffff18}
+.bar-game-mug{width:64px;height:64px;display:grid;place-items:center;border:2px solid #d6a957;border-radius:4px;background:linear-gradient(145deg,#fff1ce,#e7c37a);font-size:37px;box-shadow:0 2px 0 #24170f}
+.bar-game-title{margin:0 0 4px;color:#ffe0a2;font-size:17px;font-weight:700;letter-spacing:.4px;text-shadow:0 1px #1c120d}
+.bar-game-subtitle{margin:0;color:#e8cfaa;font-size:11px;line-height:1.45}
+.bar-game-status{display:inline-block;margin-top:8px;padding:3px 6px;border:1px solid #bb8b4e;border-radius:3px;background:#302017;color:#f2d29a;font-size:9px;font-weight:700;letter-spacing:.5px;text-transform:uppercase}
+.bar-game-play{width:100%;margin-top:11px;background:linear-gradient(#c18a43,#9a642b);border:1px solid #865521;color:#fff8e9;font-weight:700;text-shadow:0 1px #684019;box-shadow:0 2px 0 #65401e}
+.bar-game-play:hover{background:linear-gradient(#ce984f,#a96f30)}
+.bar-game-play:active{transform:translateY(1px);box-shadow:0 1px 0 #65401e}
+.bar-game-note{margin-top:8px;color:#8a7a68;font-size:10px;line-height:1.4;text-align:center}
+.bar-game-dialog{position:relative;text-align:center;max-width:390px;padding:28px 24px}
+.bar-game-close{position:absolute;top:8px;right:10px;border:0;background:transparent;color:#89929b;font-size:24px;line-height:1;cursor:pointer}
+.bar-game-modal-icon{width:64px;height:64px;margin:0 auto 12px;display:grid;place-items:center;border:2px solid #d5ac68;border-radius:50%;background:#fff2d6;font-size:35px}
+.bar-game-dialog h3{margin:0 0 8px;color:#795331;font-size:21px}
+.bar-game-modal-copy{margin:0 0 18px;color:#777f88;font-size:13px;line-height:1.6}
+.bar-game-modal-actions{display:flex;justify-content:center}
+body.dark .bar-game-card{border-color:#66503a}
+body.dark .bar-game-card>.cardhead{background:#302a23;color:#e4c28c;border-bottom-color:#594632}
+body.dark .bar-game-note{color:#ae9e89}
+body.dark .bar-game-dialog h3{color:#e4c28c}
+body.dark .bar-game-modal-copy{color:#acb5bf}
+body.dark .bar-game-close{color:#b4bdc7}
+body.dark .bar-game-modal-icon{background:#433624;border-color:#967344}
 </style></head>
 <body>
 <div class="top"><div class="topin"><div class="vkmark">vk</div><input class="search" placeholder="Поиск по сайту"><div class="topright">сообщество друзей · 2017</div><button type="button" class="theme-toggle" id="themeToggle" aria-label="Переключить тему" title="Переключить тему">🌙 Тёмная тема</button></div></div>
@@ -481,6 +507,18 @@ body.beer-modal-open{overflow:hidden}
 <section class="card" id="wall"><div class="cardhead">Новости и записи</div><div id="posts"></div></section>
 </main>
 <aside>
+<section class="card bar-game-card" id="barGameCard">
+<div class="cardhead">🍺 Мини-игра сообщества</div>
+<div class="pad">
+<div class="bar-game-poster">
+<div class="bar-game-mug" aria-hidden="true">🍺</div>
+<div><h3 class="bar-game-title">БАР БРАТВЫ</h3><p class="bar-game-subtitle">За стойкой уже ждут стаканы, истории и сам Готтэя.</p><span class="bar-game-status">Скоро открытие</span></div>
+</div>
+<button type="button" class="btn bar-game-play" id="barGamePlayBtn">🍻 Играть</button>
+<div class="bar-game-note">Новая мини-игра готовится к запуску.</div>
+</div>
+</section>
+
 <section class="card"><div class="cardhead">Немного статистики</div><div class="pad"><div class="stats"><div><b id="members">2</b><span>участников</span></div><div><b id="ideas">0</b><span>идеи</span></div><div><b id="entries">0</b><span>записей</span></div></div></div></section>
 
 <section class="card" id="people">
@@ -513,6 +551,15 @@ body.beer-modal-open{overflow:hidden}
 </aside>
 </div>
 <footer>ЗАПОЙНАЯ БРАТВА · СДЕЛАНО ДРУЗЬЯМИ ДЛЯ ДРУЗЕЙ · 2017—2026</footer>
+</div>
+<div class="modal" id="barGameModal" role="dialog" aria-modal="true" aria-labelledby="barGameModalTitle">
+<div class="dialog bar-game-dialog">
+<button type="button" class="bar-game-close" id="barGameClose" aria-label="Закрыть">×</button>
+<div class="bar-game-modal-icon" aria-hidden="true">🍺</div>
+<h3 id="barGameModalTitle">Бар Братвы</h3>
+<p class="bar-game-modal-copy">Бармен пока расставляет стаканы, Готтэя выбирает своё место за стойкой, а напитки ждут своих иконок. Скоро здесь откроется сама игра.</p>
+<div class="bar-game-modal-actions"><button type="button" class="btn mutedbtn" id="barGameCloseBottom">Вернуться на сайт</button></div>
+</div>
 </div>
 <div class="modal" id="modal"><div class="dialog"><h3>Новая публикация</h3><label for="postType">Что публикуем?</label><select id="postType" class="post-type-select"><option value="entry">Запись</option><option value="idea">Идея</option></select><label>Как тебя зовут?</label><input id="author" placeholder="Твой ник"><label>Что происходит?</label><textarea id="message" placeholder="Расскажи всем..."></textarea><div class="wall-file-picker"><label class="wall-file-button" for="postMedia">📎 Прикрепить фото, видео или музыку</label><input id="postMedia" class="wall-file-input" type="file" accept="image/*,video/*,audio/*" multiple><div class="wall-file-list" id="postMediaList">Можно добавить до 3 файлов, каждый до 8 МБ.</div></div><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn mutedbtn" id="cancel">Отмена</button><button class="btn" id="publish">Опубликовать</button></div></div></div>
 <div class="modal" id="joinModal" role="dialog" aria-modal="true" aria-labelledby="joinTitle">
@@ -2454,4 +2501,30 @@ $('#uploadMedia').addEventListener('click',async()=>{
  window.setTimeout(()=>trigger.classList.add('is-visible'),2400);
 })();
 
+
+(function(){
+ const play=document.getElementById('barGamePlayBtn');
+ const modal=document.getElementById('barGameModal');
+ const closeTop=document.getElementById('barGameClose');
+ const closeBottom=document.getElementById('barGameCloseBottom');
+ if(!play||!modal||!closeTop||!closeBottom)return;
+ let previousFocus=null;
+ function openBarPreview(){
+  previousFocus=document.activeElement;
+  modal.classList.add('open');
+  document.body.classList.add('bar-game-modal-open');
+  closeTop.focus();
+ }
+ function closeBarPreview(){
+  if(!modal.classList.contains('open'))return;
+  modal.classList.remove('open');
+  document.body.classList.remove('bar-game-modal-open');
+  if(previousFocus&&typeof previousFocus.focus==='function')previousFocus.focus();
+ }
+ play.addEventListener('click',openBarPreview);
+ closeTop.addEventListener('click',closeBarPreview);
+ closeBottom.addEventListener('click',closeBarPreview);
+ modal.addEventListener('click',event=>{if(event.target===modal)closeBarPreview()});
+ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&modal.classList.contains('open')){event.preventDefault();closeBarPreview()}});
+})();
 </script></body></html>
