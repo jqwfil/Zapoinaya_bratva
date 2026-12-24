@@ -355,7 +355,7 @@ export default {
       const member = await getRequestMember(env, request, payload?.token);
       if (!member) return json({ error: "Чтобы менять аватар, сначала войди в свой профиль." }, 401);
       const avatar = typeof payload?.avatar === "string" ? payload.avatar : "";
-      if (!avatar || avatar.length > 120000 || !/^data:image\\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(avatar)) {
+      if (!avatar || avatar.length > 120000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(avatar)) {
         return json({ error: "Аватар должен быть изображением JPG допустимого размера." }, 400);
       }
       try {
