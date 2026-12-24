@@ -182,6 +182,16 @@ body.dark .post-type-badge{background:#303d4b;color:#b9d1e8}
 body.dark .join.leave-group{background:#303d4b;color:#c5d5e5;border-color:#48596a}
 body.dark .join.leave-group:hover{background:#493039;color:#ffabb5}
 .join-later{width:100%;margin-top:8px;padding:10px;font-size:12px}
+.member-owner{background:#f4ead4;color:#8a6427;font-weight:700}
+.member-actions{display:flex;flex-direction:column;gap:4px;margin-left:auto;flex:none}
+.member-action{border:1px solid #d5dde5;border-radius:3px;padding:4px 6px;font-size:10px;cursor:pointer;background:#fff;color:#60758a;white-space:nowrap}
+.member-remove{border-color:#e4c5ca;background:#fff6f7;color:#a94c5b}
+.member-demote{border-color:#e7d8b8;background:#fffaf0;color:#8a6427}
+.member-action:disabled{opacity:.55;cursor:wait}
+body.dark .member-owner{background:#453c2c;color:#e8c982}
+body.dark .member-action{background:#2b3541;border-color:#48596a;color:#c5d5e5}
+body.dark .member-remove{background:#39272d;border-color:#65404a;color:#ffabb5}
+body.dark .member-demote{background:#403829;border-color:#705b35;color:#e7c779}
 </style></head>
 <body>
 <div class="top"><div class="topin"><div class="vkmark">vk</div><input class="search" placeholder="Поиск по сайту"><div class="topright">сообщество друзей · 2017</div><button type="button" class="theme-toggle" id="themeToggle" aria-label="Переключить тему" title="Переключить тему">🌙 Тёмная тема</button></div></div>
@@ -288,6 +298,7 @@ body.dark .join.leave-group:hover{background:#493039;color:#ffabb5}
 })();
 const $=s=>document.querySelector(s);let count=0;
 let currentMemberIsAdmin=false;
+let currentMemberIsOwner=false;
 function currentMemberName(){
  let name='';try{name=localStorage.getItem('zb_member_name')||''}catch(e){}
  return name||'Участник';
@@ -301,10 +312,15 @@ function hasActiveMembership(){
  let id='';try{id=localStorage.getItem('zb_member_id')||''}catch(e){}
  return !!id&&!!currentProfileToken();
 }
+function currentMemberId(){
+ let id='';try{id=localStorage.getItem('zb_member_id')||''}catch(e){}
+ return id;
+}
 function clearLocalMembership(){
  try{['zb_member_name','zb_member_id','zb_member_role','zb_member_token','zb_admin_token','zb_telegram_url','zb_member_version'].forEach(key=>localStorage.removeItem(key))}catch(e){}
  currentMemberIsAdmin=false;
- document.body.classList.remove('is-admin','registration-required');
+ currentMemberIsOwner=false;
+ document.body.classList.remove('is-admin','is-owner','registration-required');
  refreshJoinButton();
 }
 function requireMembershipForInteraction(){
@@ -391,13 +407,16 @@ function updateAdminTelegramVisibility(){
 }
 async function verifyAdminSession(){
  let token='';try{token=localStorage.getItem('zb_admin_token')||''}catch(e){}
- if(!token){currentMemberIsAdmin=false;document.body.classList.remove('is-admin');return false}
+ if(!token){currentMemberIsAdmin=false;currentMemberIsOwner=false;document.body.classList.remove('is-admin','is-owner');return false}
  try{
   const response=await fetch('/api/admin/verify',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token})});
   const data=await response.json();
   if(!response.ok||!data.isAdmin)throw new Error('Сессия администратора недействительна');
   currentMemberIsAdmin=true;
+  currentMemberIsOwner=data.isOwner===true||data.member?.role==='owner';
+  try{localStorage.setItem('zb_member_role',currentMemberIsOwner?'owner':'admin')}catch(e){}
   document.body.classList.add('is-admin');
+  document.body.classList.toggle('is-owner',currentMemberIsOwner);
   document.querySelectorAll('#posts > .post').forEach(post=>{
    const top=post.querySelector('.posttop');
    if(top&&!top.querySelector('.delete-control'))addDeleteControl(top,'Удалить запись');
@@ -406,9 +425,10 @@ async function verifyAdminSession(){
   if(typeof refreshAlbumList==='function'&&albumDb){
    try{await refreshAlbumList()}catch(e){}
   }
+  await loadMembers();
   return true;
  }catch(error){
-  currentMemberIsAdmin=false;document.body.classList.remove('is-admin');
+  currentMemberIsAdmin=false;currentMemberIsOwner=false;document.body.classList.remove('is-admin','is-owner');
   try{localStorage.removeItem('zb_admin_token')}catch(e){}
   return false;
  }
@@ -477,12 +497,33 @@ $('#memberAvatar').addEventListener('change',()=>{
  const img=document.createElement('img');img.src=url;img.alt='Предпросмотр аватара';$('#avatarPreview').append(img);
  $('#avatarNote').textContent=file.name+' · '+Math.max(1,Math.round(file.size/1024))+' КБ';
 });
+async function manageMember(action,member,button){
+ if(!currentMemberIsAdmin||!member?.id)return;
+ if(member.id===currentMemberId())return;
+ if(member.isOwner)return;
+ const isDemotion=action==='demote';
+ if(isDemotion&&!currentMemberIsOwner){alert('Разжаловать администратора может только владелец.');return}
+ const promptText=isDemotion
+  ?'Разжаловать администратора '+member.name+'? Он останется участником, но потеряет права администратора.'
+  :'Исключить '+member.name+' из сообщества? Аккаунт будет удалён.';
+ if(!window.confirm(promptText))return;
+ let token='';try{token=localStorage.getItem('zb_admin_token')||''}catch(e){}
+ if(!token){alert('Административная сессия не найдена. Войди снова.');return}
+ button.disabled=true;const original=button.textContent;button.textContent=isDemotion?'Разжаловываем…':'Исключаем…';
+ try{
+  const endpoint=isDemotion?'/api/members/demote':'/api/members/remove';
+  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token,memberId:member.id})});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Не удалось изменить состав сообщества.');
+  await loadMembers();
+ }catch(error){alert(error.message||'Не удалось изменить состав сообщества.');button.disabled=false;button.textContent=original}
+}
 function renderMembers(data){
  const members=Array.isArray(data.members)?data.members:[];
  const admins=members.filter(member=>member.isAdmin===true);
  const regular=members.filter(member=>member.isAdmin!==true);
  Object.keys(adminProfiles).forEach(key=>delete adminProfiles[key]);
- admins.forEach(member=>{adminProfiles[normalizedName(member.name)]={avatar:member.avatar||null,role:'Администратор'}});
+ admins.forEach(member=>{adminProfiles[normalizedName(member.name)]={avatar:member.avatar||null,role:member.isOwner?'Владелец':'Администратор'}});
  $('#adminGroup').hidden=admins.length===0;
  $('#members').textContent=String(data.count??members.length);
  $('#memberSummary').textContent=(data.count??members.length)+' человек в сообществе';
@@ -501,12 +542,23 @@ function renderMembers(data){
    }
    const name=document.createElement('div');name.className='member-name';name.textContent=member.name;
    if(member.isAdmin){
-    const role=document.createElement('span');role.className='member-admin';role.textContent='Администратор';name.append(role);
+    const role=document.createElement('span');role.className='member-admin'+(member.isOwner?' member-owner':'');role.textContent=member.isOwner?'Владелец':'Администратор';name.append(role);
     if(typeof member.telegramUrl==='string'&&member.telegramUrl){
      const link=document.createElement('a');link.className='member-telegram';link.href=member.telegramUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Telegram-канал ↗';name.append(link);
     }
    }
-   row.append(avatar,name);list.append(row);
+   row.append(avatar,name);
+   if(currentMemberIsAdmin&&member.id!==currentMemberId()&&!member.isOwner){
+    const actions=document.createElement('div');actions.className='member-actions';
+    const remove=document.createElement('button');remove.type='button';remove.className='member-action member-remove';remove.textContent='Исключить';
+    remove.addEventListener('click',()=>manageMember('remove',member,remove));actions.append(remove);
+    if(currentMemberIsOwner&&member.role==='admin'){
+     const demote=document.createElement('button');demote.type='button';demote.className='member-action member-demote';demote.textContent='Разжаловать';
+     demote.addEventListener('click',()=>manageMember('demote',member,demote));actions.append(demote);
+    }
+    row.append(actions);
+   }
+   list.append(row);
   });
  };
  draw('#adminList',admins,'Администраторы будут показаны здесь.');
