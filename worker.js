@@ -819,10 +819,6 @@ export default {
       const adminIds = {
         "готтэй ненормисов": "admin-gotteya",
       };
-      const telegramUrl = normalizeTelegramUrl(payload?.telegramUrl);
-      if (!telegramUrl) {
-        return json({ error: "Укажи ссылку на Telegram-канал, сохранённую в профиле владельца." }, 400);
-      }
 
       let member = await env.DB.prepare(
         "SELECT id, name, avatar, telegram_url, role FROM members WHERE name_key = ? AND role = 'owner' LIMIT 1"
@@ -831,13 +827,21 @@ export default {
         const legacyOwnerId = adminIds[nameKey];
         if (legacyOwnerId) {
           member = await env.DB.prepare(
-            "SELECT id, name, avatar, telegram_url, role FROM members WHERE id = ? AND role IN ('admin', 'owner') LIMIT 1"
+            "SELECT id, name, avatar, telegram_url, role FROM members WHERE id = ? AND role = 'owner' LIMIT 1"
           ).bind(legacyOwnerId).first();
         }
       }
-      if (!member) return json({ error: "Администратор с таким ником не найден. Проверь ник или используй персональный код." }, 404);
-      if (!member.telegram_url || member.telegram_url !== telegramUrl) {
-        return json({ error: "Ссылка не совпадает со ссылкой, сохранённой в профиле администратора." }, 403);
+      if (!member) return json({ error: "Владелец с таким ником не найден. Проверь актуальный ник." }, 404);
+
+      const ownerCode = typeof payload?.adminInviteCode === "string" ? payload.adminInviteCode.trim() : "";
+      if (!ownerCode || ownerCode.length > 80) {
+        return json({ error: "Введи личный секретный код владельца." }, 403);
+      }
+      const ownerAccess = await env.DB.prepare(
+        "SELECT code_hash FROM owner_access WHERE id = 'owner' LIMIT 1"
+      ).first();
+      if (!ownerAccess || await sha256Hex(ownerCode) !== ownerAccess.code_hash) {
+        return json({ error: "Неверный код владельца." }, 403);
       }
 
       const adminToken = await createAdminSession(env, member.id);
