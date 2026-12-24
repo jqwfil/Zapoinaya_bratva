@@ -897,7 +897,7 @@ function clearLocalMembership(){
 function requireMembershipForInteraction(){
  if(hasActiveMembership())return true;
  openJoinModal();
- $('#joinStatus').textContent='Чтобы ставить лайки и комментировать, нужно вступить в сообщество. Читать записи можно и без регистрации.';
+ $('#joinStatus').textContent='Эта функция доступна только участникам. Вступи, чтобы ставить лайки, читать комментарии и пользоваться цитатником.';
  return false;
 }
 function profileAuthHeaders(){
