@@ -924,10 +924,12 @@ function makeMediaGallery(attachments,extraClass=''){
  const list=document.createElement('div');list.className='wall-media-gallery'+(extraClass?' '+extraClass:'');
  (attachments||[]).forEach(file=>{
   const url='/api/media/'+encodeURIComponent(file.id),item=document.createElement('div');item.className='wall-media-item';
-  if(file.mimeType?.startsWith('image/')){const media=document.createElement('img');media.src=url;media.alt=file.fileName||'Изображение';media.loading='lazy';item.append(media)}
-  else if(file.mimeType?.startsWith('video/')){const media=document.createElement('video');media.src=url;media.controls=true;media.preload='metadata';item.append(media)}
-  else if(file.mimeType?.startsWith('audio/')){const media=document.createElement('audio');media.src=url;media.controls=true;media.preload='metadata';item.append(media)}
+  let media=null;
+  if(file.mimeType?.startsWith('image/')){media=document.createElement('img');media.src=url;media.alt=file.fileName||'Изображение';media.loading='lazy';item.append(media)}
+  else if(file.mimeType?.startsWith('video/')){media=document.createElement('video');media.src=url;media.controls=true;media.preload='metadata';item.append(media)}
+  else if(file.mimeType?.startsWith('audio/')){media=document.createElement('audio');media.src=url;media.controls=true;media.preload='metadata';item.append(media)}
   else{const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='📎 '+(file.fileName||'Открыть файл');item.append(link)}
+  if(media)addMediaViewerButton(item,url,file.mimeType,file.fileName||'Медиа',media);
   if(file.fileName){const caption=document.createElement('div');caption.className='wall-media-filename';caption.textContent=file.fileName;item.append(caption)}
   list.append(item);
  });
@@ -1285,6 +1287,7 @@ function renderAlbumItems(items){
  items.forEach(item=>{
   const card=document.createElement('article');card.className='album-item';
   const media=makeAlbumMediaElement(item);card.append(media);
+  addMediaViewerButton(card,albumMediaUrl(item),item.type,item.caption||item.name||'Медиа',media);
   const body=document.createElement('div');body.className='album-item-body';
   const sender=makeAlbumAuthorLine(item.author||'Участник');
   const caption=document.createElement('div');caption.className='album-item-title';caption.textContent=item.caption||item.name||'';
@@ -1309,7 +1312,8 @@ function renderRecentAlbumPosts(items){
   const time=document.createElement('span');time.className='posttime';time.textContent=item.createdAt?new Date(item.createdAt).toLocaleString('ru-RU'):'недавно';top.append(time);
   post.append(top);
   const p=document.createElement('p');p.textContent=(item.caption||item.name)+' · Альбом «'+(item.albumName||'')+'»';post.append(p);
-  const media=makeAlbumMediaElement(item,'album-wall-media');if(media.tagName!=='A')post.append(media);else post.append(media);
+  const media=makeAlbumMediaElement(item,'album-wall-media');post.append(media);
+  addMediaViewerButton(post,albumMediaUrl(item),item.type,item.caption||item.name||'Медиа',media);
   const foot=document.createElement('div');foot.className='postfoot album-wall-actions';
   const like=document.createElement('button');like.type='button';like.className='post-action'+(item.liked?' liked':'');like.textContent=(item.liked?'♥ ':'♡ ')+(item.likes||0);
   like.onclick=async()=>{if(!requireMembershipForInteraction())return;like.disabled=true;try{const data=await albumPost('/api/albums/item/like',{itemId:item.id});item.liked=!!data.liked;item.likes=Number(data.likesCount||0);like.textContent=(item.liked?'♥ ':'♡ ')+item.likes;like.classList.toggle('liked',item.liked)}catch(err){alert(err.message||'Не удалось сохранить лайк.')}finally{like.disabled=false}};
