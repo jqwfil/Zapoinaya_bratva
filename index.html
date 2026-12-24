@@ -451,11 +451,11 @@ async function leaveCommunity(){
 }
 function isReservedAdminName(name){
  const key=normalizedName(name).normalize('NFKC').toLocaleLowerCase('ru');
- return key==='готтэй ненормисов'||key==='оникс котова';
+ return key==='готтэй ненормисов';
 }
 function isPreapprovedAdminName(name){
  const key=normalizedName(name).normalize('NFKC').toLocaleLowerCase('ru');
- return new Set(['борис романов','мейо ланмей','фел','авель ангелов','ян ангелов','ян хилл','кайн','мими','себастьян','кира','лина котьйо']).has(key);
+ return new Set(['борис романов','мейо ланмей','фел','авель ангелов','ян ангелов','ян хилл','кайн','мими','себастьян','кира','лина котьйо','оникс котова']).has(key);
 }
 function updateAdminTelegramVisibility(){
  const telegramRequired=isReservedAdminName($('#memberName').value);
