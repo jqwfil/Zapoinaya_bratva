@@ -347,6 +347,25 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/members/avatar") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные аватара." }, 400); }
+      const member = await getRequestMember(env, request, payload?.token);
+      if (!member) return json({ error: "Чтобы менять аватар, сначала войди в свой профиль." }, 401);
+      const avatar = typeof payload?.avatar === "string" ? payload.avatar : "";
+      if (!avatar || avatar.length > 120000 || !/^data:image\\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(avatar)) {
+        return json({ error: "Аватар должен быть изображением JPG допустимого размера." }, 400);
+      }
+      try {
+        await env.DB.prepare("UPDATE members SET avatar = ? WHERE id = ?").bind(avatar, member.id).run();
+        return json({ success: true, avatar });
+      } catch {
+        return json({ error: "Не удалось сохранить новый аватар." }, 500);
+      }
+    }
+
     if (url.pathname === "/api/members") {
       if (request.method === "GET") {
         try { return json(await getMembers(env)); }
