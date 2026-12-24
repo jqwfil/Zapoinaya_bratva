@@ -278,7 +278,10 @@ body.dark .admin-profile-avatar-button:hover{background:#3a4b5e}
 .post-photo-stage img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}
 .post-photo-sidebar{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;background:#202832;color:#dce4ec}
 .post-photo-info{flex:none;padding:22px 18px 14px;border-bottom:1px solid #394451}
-.post-photo-author{font-size:14px;font-weight:700;color:#b9d1e8;padding-right:35px}
+.post-photo-author-line{display:flex;align-items:center;gap:10px;min-width:0;padding-right:38px}
+.post-photo-author-avatar{width:36px;height:36px;flex:none;display:grid;place-items:center;overflow:hidden;border:1px solid #526274;border-radius:50%;background:#344353;color:#e3edf7;font-size:14px;font-weight:700}
+.post-photo-author-avatar img{display:block;width:100%;height:100%;object-fit:cover}
+.post-photo-author{font-size:14px;font-weight:700;color:#b9d1e8;min-width:0;overflow-wrap:anywhere}
 .post-photo-date{margin-top:5px;color:#91a0b0;font-size:11px}
 .post-photo-description{margin:12px 0 0;color:#e0e6ed;font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
 .post-photo-comments{flex:1;min-height:0;overflow-y:auto;padding:10px 16px 14px}
@@ -289,8 +292,12 @@ body.dark .admin-profile-avatar-button:hover{background:#3a4b5e}
 .post-photo-comments .comment-reply-line span{color:#d0d9e3}
 .post-photo-empty{padding:18px 4px;color:#8f9eae;font-size:12px;text-align:center}
 .post-photo-bottom{flex:none;padding:10px 15px 14px;border-top:1px solid #394451;background:#1a222b}
-.post-photo-like{margin-bottom:6px}
+.post-photo-social-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:7px;min-height:27px}
+.post-photo-like{margin:0}
 .post-photo-like .post-action{font-size:14px}
+.post-photo-views{display:inline-flex;align-items:center;gap:5px;color:#91a0b0;font-size:12px;white-space:nowrap}
+.post-photo-views svg{width:16px;height:16px;display:block;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+body.dark .post-photo-views{color:#a7b6c6}
 .photo-viewer-comment-form{display:flex;gap:7px;align-items:center;margin:0}
 .photo-viewer-comment-form .comment-text-input{min-width:0;flex:1;width:100%;padding:10px 11px;border:1px solid #465461;border-radius:4px;background:#111820;color:#eef3f8;font:12px Arial}
 .photo-viewer-comment-form .comment-send{flex:none;padding:10px 12px;border:0;border-radius:4px;background:#6c91b5;color:white;font-size:12px;cursor:pointer}
@@ -584,13 +591,22 @@ body.beer-modal-open{overflow:hidden}
    <article id="postPhotoViewerPost" class="post post-photo-post" data-post-id="">
     <div class="post-photo-sidebar">
      <header class="post-photo-info">
-      <div class="post-photo-author" id="postPhotoViewerAuthor"></div>
+      <div class="post-photo-author-line">
+       <div class="post-photo-author-avatar" id="postPhotoViewerAvatar"></div>
+       <div class="post-photo-author" id="postPhotoViewerAuthor"></div>
+      </div>
       <div class="post-photo-date" id="postPhotoViewerDate"></div>
       <p class="post-photo-description" id="postPhotoViewerDescription"></p>
      </header>
      <div class="post-photo-comments" id="postPhotoViewerComments"></div>
      <footer class="post-photo-bottom">
-      <div class="post-photo-like" id="postPhotoViewerLike"></div>
+      <div class="post-photo-social-row">
+       <div class="post-photo-like" id="postPhotoViewerLike"></div>
+       <div class="post-photo-views" id="postPhotoViewerViews" title="Просмотры">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+        <span id="postPhotoViewerViewsCount">0</span>
+       </div>
+      </div>
       <div class="post-photo-composer" id="postPhotoViewerComposer"></div>
      </footer>
     </div>
@@ -654,6 +670,12 @@ function updatePostPhotoViewer(data){
  const root=$('#postPhotoViewerPost');
  if(!root||!data)return;
  root.dataset.postId=data.id;root._postData=data;
+ const avatar=$('#postPhotoViewerAvatar');avatar.textContent='';
+ if(data.authorAvatar){
+  const image=document.createElement('img');image.src=data.authorAvatar;image.alt='Аватар '+(data.authorName||'автора');
+  image.addEventListener('error',()=>{avatar.textContent=(data.authorName||'?').trim().slice(0,1).toUpperCase()},{once:true});
+  avatar.append(image);
+ }else{avatar.textContent=(data.authorName||'?').trim().slice(0,1).toUpperCase()}
  const author=$('#postPhotoViewerAuthor');author.textContent='';decorateCommentAuthor(author,data.authorName||'Участник');
  const date=$('#postPhotoViewerDate');
  const created=data.createdAt?new Date(data.createdAt):null;
@@ -671,6 +693,9 @@ function updatePostPhotoViewer(data){
  const like=makeLikeButton('like-btn',!!data.likedByMe,data.likesCount||0);
  like.setAttribute('aria-label','Нравится публикация');
  likeSlot.append(like);
+ const views=Number(data.viewsCount)||0;
+ $('#postPhotoViewerViewsCount').textContent=views.toLocaleString('ru-RU');
+ $('#postPhotoViewerViews').setAttribute('aria-label',views+' просмотров');
  const composer=$('#postPhotoViewerComposer');composer.textContent='';
  const form=document.createElement('div');form.className='comment-form photo-viewer-comment-form';
  const input=document.createElement('input');input.className='comment-text-input';input.type='text';input.maxLength=500;
@@ -1490,6 +1515,12 @@ async function registerPostView(post){
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Не удалось сохранить просмотр.');
   const count=Number(data.viewsCount)||0;
+  if(post._postData)post._postData.viewsCount=count;
+  if(activePhotoPostId===postId){
+   $('#postPhotoViewerViewsCount').textContent=count.toLocaleString('ru-RU');
+   $('#postPhotoViewerViews').setAttribute('aria-label',count+' просмотров');
+   if($('#postPhotoViewerPost')._postData)$('#postPhotoViewerPost')._postData.viewsCount=count;
+  }
   const countNode=post.querySelector('.post-views-count');
   if(countNode)countNode.textContent=count.toLocaleString('ru-RU');
   const eye=post.querySelector('.post-views');
