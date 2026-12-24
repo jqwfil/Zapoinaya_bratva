@@ -257,7 +257,7 @@ body.dark .reply-form input{background:#1d2630;color:#e4ebf3;border-color:#4b5a6
 <div class="album-list" id="albumList">
 <div class="album-create"><input id="albumName" type="text" maxlength="48" placeholder="Название нового альбома"><button type="button" class="btn" id="createAlbum">＋ Создать альбом</button></div>
 <div class="album-grid" id="albumGrid"></div>
-<div class="album-note">Загруженные файлы сохраняются в хранилище этого браузера на этом устройстве.</div>
+<div class="album-note" id="albumSyncStatus">Альбомы, фотографии, видео и музыка доступны всем участникам сообщества.</div>
 </div>
 <div class="album-view" id="albumView" hidden>
 <div class="album-view-head"><button class="btn mutedbtn" id="backAlbums">← Все альбомы</button><h3 id="openedAlbumName"></h3></div>
@@ -1060,292 +1060,333 @@ $('#publish').onclick=async()=>{
  finally{button.disabled=false;button.textContent='Опубликовать'}
 };
 
-// Community albums: media blobs and interactions are stored in IndexedDB on this browser/device.
-const ALBUM_DB='zapoynaya_bratva_media', ALBUM_STORE='items';
-let albumDb=null, openedAlbum='';
+// Community albums: media blobs and interactions are stored in IndexedDB on thisconst ALBUM_DB='zapoynaya_bratva_media', ALBUM_STORE='items';
+const ALBUM_CHUNK_BYTES=900*1024, MAX_ALBUM_BYTES=100*1024*1024;
+let albumDb=null, openedAlbum='', sharedAlbums=[], albumMigrationChecked=false, albumMigrationPromise=null;
+
 function openAlbumDb(){
  return new Promise((resolve,reject)=>{
   if(albumDb){try{const probe=albumDb.transaction(ALBUM_STORE,'readonly');probe.abort();resolve(albumDb);return}catch(_){try{albumDb.close()}catch(__){}albumDb=null}}
-  if(!window.indexedDB){reject(new Error('Браузер заблокировал IndexedDB. Открой HTML в Chrome или Firefox, не во встроенном просмотрщике.'));return}
-  let req, settled=false;
-  try{req=window.indexedDB.open(ALBUM_DB,1)}catch(e){reject(new Error('Не удалось запустить хранилище: '+e.message));return}
-  const timer=setTimeout(()=>{if(!settled){settled=true;reject(new Error('Браузер не ответил при открытии хранилища. Проверь режим приватного просмотра.'))}},8000);
+  if(!window.indexedDB){reject(new Error('Локальное хранилище старых альбомов недоступно.'));return}
+  let req,settled=false;
+  try{req=window.indexedDB.open(ALBUM_DB,1)}catch(e){reject(new Error('Не удалось открыть старое хранилище: '+e.message));return}
+  const timer=setTimeout(()=>{if(!settled){settled=true;reject(new Error('Браузер не ответил при открытии старого хранилища.'))}},8000);
   req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains(ALBUM_STORE)){const store=db.createObjectStore(ALBUM_STORE,{keyPath:'id'});store.createIndex('album','album',{unique:false})}};
   req.onsuccess=()=>{if(settled){req.result.close();return}settled=true;clearTimeout(timer);albumDb=req.result;albumDb.onversionchange=()=>{albumDb.close();albumDb=null};resolve(albumDb)};
-  req.onerror=()=>{if(settled)return;settled=true;clearTimeout(timer);reject(new Error(req.error?.message||'Браузер не смог открыть хранилище файлов'))};
-  req.onblocked=()=>{if(!settled){settled=true;clearTimeout(timer);reject(new Error('Хранилище занято другой вкладкой сайта. Закрой старую вкладку и обнови страницу.'))}};
+  req.onerror=()=>{if(settled)return;settled=true;clearTimeout(timer);reject(new Error(req.error?.message||'Не удалось открыть старое хранилище'))};
+  req.onblocked=()=>{if(!settled){settled=true;clearTimeout(timer);reject(new Error('Старое хранилище занято другой вкладкой сайта.'))}};
  });
 }
-function albumTx(mode,fn){
+function getAllMedia(){
  return new Promise((resolve,reject)=>{
-  if(!albumDb){reject(new Error('Хранилище альбомов не открыто'));return}
-  let tx;
-  try{tx=albumDb.transaction(ALBUM_STORE,mode)}catch(e){reject(e);return}
-  const store=tx.objectStore(ALBUM_STORE);let result;
-  try{result=fn(store)}catch(e){try{tx.abort()}catch(_){}reject(e);return}
-  tx.oncomplete=()=>resolve(result?.result);
-  tx.onerror=()=>reject(tx.error||new Error('Ошибка записи в хранилище'));
-  tx.onabort=()=>reject(tx.error||new Error('Операция отменена'));
+  if(!albumDb){resolve([]);return}
+  const req=albumDb.transaction(ALBUM_STORE,'readonly').objectStore(ALBUM_STORE).getAll();
+  req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error||new Error('Не удалось прочитать старые альбомы'));
  });
 }
-function getAllMedia(){return new Promise((resolve,reject)=>{const req=albumDb.transaction(ALBUM_STORE,'readonly').objectStore(ALBUM_STORE).getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error)})}
-function deleteAlbumMedia(id){
- if(!currentMemberIsAdmin)return Promise.reject(new Error('Удалять файлы могут только администраторы.'));
- return new Promise(async(resolve,reject)=>{
-  try{
-   await openAlbumDb();
-   const tx=albumDb.transaction(ALBUM_STORE,'readwrite');
-   const req=tx.objectStore(ALBUM_STORE).delete(id);
-   req.onerror=()=>reject(req.error||new Error('Браузер не смог удалить запись'));
-   tx.oncomplete=()=>resolve(true);
-   tx.onerror=()=>reject(tx.error||new Error('Ошибка транзакции удаления'));
-   tx.onabort=()=>reject(tx.error||new Error('Удаление отменено'));
-  }catch(err){reject(err)}
- });
-}
-
-function safeText(value){return String(value??'')}
-let albumNamesMemory=[];
 function readSavedAlbumNames(){
  try{const value=JSON.parse(localStorage.getItem('zb_album_names')||'[]');return Array.isArray(value)?value.filter(x=>typeof x==='string'):[]}
- catch(e){return albumNamesMemory.slice()}
+ catch(e){return []}
 }
-function getAlbumNames(items){
- const saved=readSavedAlbumNames();
- return [...new Set([...albumNamesMemory,...saved,...items.map(x=>x.album).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,'ru'));
+function albumToken(){
+ return currentProfileToken();
 }
-function saveAlbumName(name){
- const names=getAlbumNames([]);
- if(!names.some(x=>x.toLocaleLowerCase('ru')===name.toLocaleLowerCase('ru')))names.push(name);
- albumNamesMemory=names;
- try{localStorage.setItem('zb_album_names',JSON.stringify(names))}catch(e){}
+async function albumPost(path,payload={}){
+ const token=albumToken();
+ if(!token)throw new Error('Войди в сообщество, чтобы продолжить.');
+ const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({...payload,token})});
+ const data=await response.json();
+ if(response.status===401){clearLocalMembership();openJoinModal();throw new Error(data.error||'Сессия закончилась. Войди снова.')}
+ if(!response.ok)throw new Error(data.error||'Не удалось выполнить действие с альбомом.');
+ return data;
 }
-async function deleteCommunityAlbum(name,button){
+async function fetchSharedAlbums(){
+ const response=await fetch('/api/albums',{headers:{Accept:'application/json',...profileAuthHeaders()},cache:'no-store'});
+ const data=await response.json();
+ if(!response.ok)throw new Error(data.error||'Не удалось загрузить общие альбомы.');
+ return Array.isArray(data.albums)?data.albums:[];
+}
+function albumMediaUrl(item){
+ return item.mediaUrl||('/api/media/'+encodeURIComponent(item.mediaId||''));
+}
+function makeAlbumMediaElement(item,className='album-media'){
+ const type=String(item.type||'').toLowerCase(),url=albumMediaUrl(item);
+ let media;
+ if(type.startsWith('image/')){media=document.createElement('img');media.alt=item.caption||item.name||'Изображение';media.loading='lazy'}
+ else if(type.startsWith('video/')){media=document.createElement('video');media.controls=true;media.preload='metadata'}
+ else if(type.startsWith('audio/')){media=document.createElement('audio');media.controls=true;media.preload='metadata'}
+ else {media=document.createElement('a');media.textContent='📎 '+(item.name||'Открыть файл');media.href=url;media.target='_blank';media.rel='noopener noreferrer';media.className='album-wall-link';return media}
+ media.className=className+(type.startsWith('audio/')?' audio':'');
+ media.src=url;
+ return media;
+}
+function makeAlbumCommentRow(item,comment,onChanged){
+ const row=document.createElement('div');row.className='album-comment';
+ const b=document.createElement('b');decorateCommentAuthor(b,comment.author||'Участник');
+ const t=document.createElement('span');t.textContent=comment.body||'';
+ row.append(b,t);
+ if(currentMemberIsAdmin){
+  const remove=document.createElement('button');remove.type='button';remove.className='delete-control';remove.textContent='🗑 Удалить';
+  remove.onclick=async()=>{if(!currentMemberIsAdmin)return;if(!confirm('Удалить этот комментарий?'))return;remove.disabled=true;try{await albumPost('/api/albums/item/comment/delete',{commentId:comment.id});await onChanged()}catch(err){remove.disabled=false;alert(err.message||'Не удалось удалить комментарий.')}};
+  row.append(remove);
+ }
+ return row;
+}
+function makeAlbumCommentPanel(item){
+ const comments=document.createElement('div');comments.className='album-comments';comments.hidden=true;
+ const rows=document.createElement('div');rows.className='album-comment-list';
+ const renderRows=()=>{rows.textContent='';(item.comments||[]).forEach(comment=>rows.append(makeAlbumCommentRow(item,comment,async()=>{await refreshAlbumList();if(openedAlbum)await openAlbum(openedAlbum)})))};
+ renderRows();
+ const form=document.createElement('div');form.className='album-comment-form';
+ const input=document.createElement('input');input.maxLength=180;input.placeholder='Написать комментарий';input.setAttribute('aria-label','Комментарий к файлу');
+ const send=document.createElement('button');send.type='button';send.textContent='Ответить';
+ const submit=async()=>{
+  if(!requireMembershipForInteraction())return;
+  const body=input.value.trim();if(!body)return;
+  send.disabled=true;send.textContent='Отправляем…';
+  try{await albumPost('/api/albums/item/comment',{itemId:item.id,body});input.value='';await refreshAlbumList();if(openedAlbum)await openAlbum(openedAlbum)}
+  catch(err){alert(err.message||'Не удалось сохранить комментарий.')}
+  finally{send.disabled=false;send.textContent='Ответить'}
+ };
+ input.onfocus=()=>{if(!hasActiveMembership()){input.blur();requireMembershipForInteraction()}};
+ send.onclick=submit;input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit()}};
+ form.append(input,send);comments.append(rows,form);return comments;
+}
+async function deleteAlbumItem(item,button){
  if(!currentMemberIsAdmin)return;
- if(!window.confirm('Удалить альбом «'+name+'» вместе со всеми файлами и комментариями?'))return;
+ if(!confirm('Удалить этот файл из общего альбома и со стены?'))return;
+ if(button){button.disabled=true;button.textContent='Удаляем…'}
+ try{await albumPost('/api/albums/item/delete',{itemId:item.id});await refreshAlbumList();if(openedAlbum)await openAlbum(openedAlbum)}
+ catch(err){if(button){button.disabled=false;button.textContent='🗑 Удалить файл'}alert(err.message||'Не удалось удалить файл.')}
+}
+async function deleteCommunityAlbum(album,button){
+ if(!currentMemberIsAdmin)return;
+ if(!confirm('Удалить альбом «'+album.name+'» вместе со всеми файлами и комментариями?'))return;
  if(button){button.disabled=true;button.textContent='Удаляем…'}
  try{
-  await openAlbumDb();
-  const all=await getAllMedia();
-  const itemsToDelete=all.filter(item=>item.album===name);
-  await new Promise((resolve,reject)=>{
-   const tx=albumDb.transaction(ALBUM_STORE,'readwrite');
-   const store=tx.objectStore(ALBUM_STORE);
-   itemsToDelete.forEach(item=>store.delete(item.id));
-   tx.oncomplete=()=>resolve(true);
-   tx.onerror=()=>reject(tx.error||new Error('Не удалось удалить файлы альбома'));
-   tx.onabort=()=>reject(tx.error||new Error('Удаление альбома отменено'));
-  });
-  const keepName=value=>value.toLocaleLowerCase('ru')!==name.toLocaleLowerCase('ru');
-  albumNamesMemory=albumNamesMemory.filter(keepName);
-  try{localStorage.setItem('zb_album_names',JSON.stringify(readSavedAlbumNames().filter(keepName)))}catch(e){}
-  if(openedAlbum.toLocaleLowerCase('ru')===name.toLocaleLowerCase('ru')){
-   openedAlbum='';
-   $('#albumView').hidden=true;
-   $('#albumList').hidden=false;
-  }
-  const remaining=await getAllMedia();
-  renderAlbumCards(remaining);
-  renderRecentAlbumPosts(remaining);
- }catch(error){
-  if(button){button.disabled=false;button.textContent='🗑 Удалить альбом'}
-  alert('Не удалось удалить альбом: '+(error?.message||error));
- }
+  await albumPost('/api/albums/delete',{albumId:album.id});
+  if(openedAlbum===album.id){openedAlbum='';$('#albumView').hidden=true;$('#albumList').hidden=false}
+  await refreshAlbumList();
+ }catch(err){if(button){button.disabled=false;button.textContent='🗑 Удалить альбом'}alert('Не удалось удалить альбом: '+(err.message||err))}
 }
-function renderAlbumCards(items){
- const grid=$('#albumGrid');grid.textContent='';const names=getAlbumNames(items);
- if(!names.length){const empty=document.createElement('div');empty.className='album-empty';empty.textContent='Пока альбомов нет. Создайте первый и загрузите туда фото, видео или музыку.';grid.append(empty);return}
- names.forEach(name=>{const group=items.filter(x=>x.album===name);const card=document.createElement('div');card.className='album-card';card.tabIndex=0;
-  const cover=document.createElement('div');cover.className='album-cover';const first=group[0];
-  if(first && first.type && first.type.startsWith('image/')){const img=document.createElement('img');img.src=URL.createObjectURL(first.blob);img.style.cssText='width:100%;height:112px;object-fit:cover';cover.textContent='';cover.append(img)}
-  else if(first && first.type) cover.textContent=first.type.startsWith('audio/')?'🎵':first.type.startsWith('video/')?'🎞️':'📁';
+function renderAlbumCards(){
+ const grid=$('#albumGrid');grid.textContent='';
+ if(!sharedAlbums.length){const empty=document.createElement('div');empty.className='album-empty';empty.textContent='Пока альбомов нет. Создайте первый и загрузите туда фото, видео или музыку.';grid.append(empty);return}
+ sharedAlbums.forEach(album=>{
+  const card=document.createElement('div');card.className='album-card';card.tabIndex=0;
+  const cover=document.createElement('div');cover.className='album-cover';const first=(album.items||[])[0];
+  if(first&&String(first.type||'').startsWith('image/')){const img=document.createElement('img');img.src=albumMediaUrl(first);img.loading='lazy';img.style.cssText='width:100%;height:112px;object-fit:cover';cover.textContent='';cover.append(img)}
+  else if(first&&String(first.type||'').startsWith('audio/'))cover.textContent='🎵';
+  else if(first&&String(first.type||'').startsWith('video/'))cover.textContent='🎞️';
   else cover.textContent='📁';
-  const info=document.createElement('div');info.className='album-card-info';const title=document.createElement('b');title.textContent=name;const sub=document.createElement('small');sub.textContent=group.length+' '+(group.length===1?'файл':group.length<5?'файла':'файлов');info.append(title,sub);card.append(cover,info);
-  if(currentMemberIsAdmin){
-   const actions=document.createElement('div');actions.className='album-card-actions';
-   const remove=document.createElement('button');remove.type='button';remove.className='album-delete album-delete-folder';remove.textContent='🗑 Удалить альбом';
-   remove.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();deleteCommunityAlbum(name,remove)});
-   card.append(actions);actions.append(remove);
-  }
-  card.onclick=()=>openAlbum(name);card.onkeydown=e=>{if(e.target!==card)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();openAlbum(name)}};grid.append(card)
+  const info=document.createElement('div');info.className='album-card-info';const title=document.createElement('b');title.textContent=album.name;const sub=document.createElement('small');const count=(album.items||[]).length;sub.textContent=count+' '+(count===1?'файл':count<5?'файла':'файлов');info.append(title,sub);card.append(cover,info);
+  if(currentMemberIsAdmin){const actions=document.createElement('div');actions.className='album-card-actions';const remove=document.createElement('button');remove.type='button';remove.className='album-delete album-delete-folder';remove.textContent='🗑 Удалить альбом';remove.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();deleteCommunityAlbum(album,remove)});actions.append(remove);card.append(actions)}
+  card.onclick=()=>openAlbum(album.id);card.onkeydown=e=>{if(e.target!==card)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();openAlbum(album.id)}};grid.append(card);
  });
 }
 function makeAlbumAuthorLine(author,extraClass='album-author-line'){
- const line=document.createElement('div');line.className=extraClass;
- const mini=document.createElement('div');mini.className='mini';mini.textContent='🙂';
- line.append(mini,document.createTextNode(author||'Гость_Братвы'));
- applyAuthorIdentity(line,author||'Гость_Братвы');
- return line;
+ const line=document.createElement('div');line.className=extraClass;const mini=document.createElement('div');mini.className='mini';mini.textContent='🙂';line.append(mini,document.createTextNode(author||'Гость_Братвы'));applyAuthorIdentity(line,author||'Гость_Братвы');return line;
 }
-function makeAlbumComment(item,author,body){item.comments=item.comments||[];item.comments.push({author,body,at:Date.now()})}
 function renderAlbumItems(items){
  const root=$('#albumItems');root.textContent='';
  if(!items.length){const empty=document.createElement('div');empty.className='album-empty';empty.textContent='В этом альбоме пока пусто. Добавьте первый файл выше.';root.append(empty);return}
  items.forEach(item=>{
   const card=document.createElement('article');card.className='album-item';
-  let media;
-  if(item.type.startsWith('image/')){media=document.createElement('img');media.className='album-media';media.src=URL.createObjectURL(item.blob);media.alt=item.caption||item.name}
-  else if(item.type.startsWith('video/')){media=document.createElement('video');media.className='album-media';media.src=URL.createObjectURL(item.blob);media.controls=true;media.preload='metadata'}
-  else if(item.type.startsWith('audio/')){media=document.createElement('audio');media.className='album-media audio';media.src=URL.createObjectURL(item.blob);media.controls=true;media.preload='metadata'}
-  else {media=document.createElement('div');media.className='album-media';media.textContent='📎 '+item.name}
-  const body=document.createElement('div');body.className='album-item-body';const sender=makeAlbumAuthorLine(item.author||'Гость_Братвы');const caption=document.createElement('div');caption.className='album-item-title';caption.textContent=item.caption||item.name;
+  const media=makeAlbumMediaElement(item);card.append(media);
+  const body=document.createElement('div');body.className='album-item-body';
+  const sender=makeAlbumAuthorLine(item.author||'Участник');
+  const caption=document.createElement('div');caption.className='album-item-title';caption.textContent=item.caption||item.name||'';
   const actions=document.createElement('div');actions.className='album-item-actions';
-  const like=document.createElement('button');like.className='album-like'+(item.liked?' liked':'');like.textContent=(item.liked?'♥ ':'♡ ')+(item.likes||0);
-  like.onclick=async()=>{if(!requireMembershipForInteraction())return;item.liked=!item.liked;item.likes=Math.max(0,(item.likes||0)+(item.liked?1:-1));await albumTx('readwrite',s=>s.put(item));renderAlbumItems((await getAllMedia()).filter(x=>x.album===openedAlbum))};
-  let deleteBtn=null;
-  if(currentMemberIsAdmin){
-   deleteBtn=document.createElement('button');deleteBtn.type='button';deleteBtn.className='album-delete';deleteBtn.textContent='🗑 Удалить файл';
-   deleteBtn.dataset.deleteMediaId=String(item.id);
-   deleteBtn.setAttribute('aria-label','Удалить файл из альбома');
-  }
-  const commentBtn=document.createElement('button');commentBtn.textContent='💬 '+(item.comments||[]).length+' комментариев';
-  actions.append(like,commentBtn);
-  if(deleteBtn)actions.append(deleteBtn);
-  const comments=document.createElement('div');comments.className='album-comments';comments.hidden=true;
-  (item.comments||[]).forEach((c,index)=>{const row=document.createElement('div');row.className='album-comment';const b=document.createElement('b');decorateCommentAuthor(b,c.author);const t=document.createElement('span');t.textContent=c.body;row.append(b,t);if(currentMemberIsAdmin){const remove=document.createElement('button');remove.type='button';remove.className='delete-control';remove.textContent='🗑 Удалить';remove.onclick=async()=>{if(!currentMemberIsAdmin)return;item.comments.splice(index,1);await albumTx('readwrite',s=>s.put(item));const all=await getAllMedia();renderAlbumItems(all.filter(x=>x.album===openedAlbum));renderRecentAlbumPosts(all)};row.append(remove)}comments.append(row)});
-  const form=document.createElement('div');form.className='album-comment-form';const nameInput=document.createElement('input');nameInput.maxLength=48;nameInput.value=currentMemberName();nameInput.readOnly=true;nameInput.setAttribute('aria-label','Имя участника');const input=document.createElement('input');input.maxLength=180;input.placeholder='Написать комментарий';const send=document.createElement('button');send.textContent='Ответить';
-  const submit=async()=>{if(!requireMembershipForInteraction())return;const val=input.value.trim();if(!val)return;const author=currentMemberName();makeAlbumComment(item,author,val);await albumTx('readwrite',s=>s.put(item));renderAlbumItems((await getAllMedia()).filter(x=>x.album===openedAlbum))};
-  input.onfocus=()=>{if(!hasActiveMembership()){input.blur();requireMembershipForInteraction()}};
-  send.onclick=submit;input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit()}};form.append(nameInput,input,send);comments.append(form);
+  const like=document.createElement('button');like.type='button';like.className='album-like'+(item.liked?' liked':'');like.textContent=(item.liked?'♥ ':'♡ ')+(item.likes||0);
+  like.onclick=async()=>{if(!requireMembershipForInteraction())return;like.disabled=true;try{const data=await albumPost('/api/albums/item/like',{itemId:item.id});item.liked=!!data.liked;item.likes=Number(data.likesCount||0);like.textContent=(item.liked?'♥ ':'♡ ')+item.likes;like.classList.toggle('liked',item.liked)}catch(err){alert(err.message||'Не удалось сохранить лайк.')}finally{like.disabled=false}};
+  const commentBtn=document.createElement('button');commentBtn.type='button';commentBtn.textContent='💬 '+(item.comments||[]).length+' комментариев';
+  const comments=makeAlbumCommentPanel(item);
   commentBtn.onclick=()=>{comments.hidden=!comments.hidden};
-  body.append(sender,caption,actions,comments);card.append(media,body);root.append(card)
- });
-}
-
-// Делегированное удаление: кнопки создаются заново при каждом рендере альбома.
-const albumItemsRoot=$('#albumItems');
-if(albumItemsRoot&&!albumItemsRoot.dataset.deleteHandlerReady){
- albumItemsRoot.dataset.deleteHandlerReady='1';
- albumItemsRoot.addEventListener('click',async event=>{
-  const button=event.target.closest('button[data-delete-media-id]');
-  if(!button||!albumItemsRoot.contains(button)||!currentMemberIsAdmin)return;
-  event.preventDefault();
-  event.stopPropagation();
-  const id=button.dataset.deleteMediaId;
-  if(!id||button.disabled)return;
-  if(!window.confirm('Удалить этот файл из альбома и со стены?'))return;
-  button.disabled=true;
-  button.textContent='Удаляем…';
-  try{
-   await openAlbumDb();
-   await deleteAlbumMedia(id);
-   const all=await getAllMedia();
-   renderAlbumItems(all.filter(x=>x.album===openedAlbum));
-   renderAlbumCards(all);
-   renderRecentAlbumPosts(all);
-  }catch(err){
-   button.disabled=false;
-   button.textContent='🗑 Удалить файл';
-   alert('Не удалось удалить файл из альбома: '+(err?.message||err));
-  }
+  actions.append(like,commentBtn);
+  if(currentMemberIsAdmin){const remove=document.createElement('button');remove.type='button';remove.className='album-delete';remove.textContent='🗑 Удалить файл';remove.onclick=()=>deleteAlbumItem(item,remove);actions.append(remove)}
+  body.append(sender,caption,actions,comments);card.append(body);root.append(card);
  });
 }
 function renderRecentAlbumPosts(items){
- const wall=$('#posts');
- if(!wall)return;
+ const wall=$('#posts');if(!wall)return;
  wall.querySelectorAll('[data-album-wall="1"]').forEach(node=>node.remove());
- const recent=[...items].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).slice(0,5);
+ const recent=[...items].sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0)).slice(0,5);
  recent.forEach(item=>{
   const post=document.createElement('div');post.className='post';post.dataset.albumWall='1';
-  const top=document.createElement('div');top.className='posttop';
-  const author=item.author||'Гость_Братвы';
-  top.append(makeAlbumAuthorLine(author,'post-author-line'));
-  const time=document.createElement('span');time.className='posttime';
-  time.textContent=item.createdAt?new Date(item.createdAt).toLocaleString('ru-RU'):'недавно';top.append(time);
-  const p=document.createElement('p');p.textContent=(item.caption||item.name)+' · Альбом «'+item.album+'»';
-  post.append(top,p);
+  const top=document.createElement('div');top.className='posttop';const author=item.author||'Гость_Братвы';top.append(makeAlbumAuthorLine(author,'post-author-line'));
+  const time=document.createElement('span');time.className='posttime';time.textContent=item.createdAt?new Date(item.createdAt).toLocaleString('ru-RU'):'недавно';top.append(time);
+  post.append(top);
+  const p=document.createElement('p');p.textContent=(item.caption||item.name)+' · Альбом «'+(item.albumName||'')+'»';post.append(p);
+  const media=makeAlbumMediaElement(item,'album-wall-media');if(media.tagName!=='A')post.append(media);else post.append(media);
   const foot=document.createElement('div');foot.className='postfoot album-wall-actions';
-  const like=document.createElement('button');like.type='button';like.className='post-action';like.textContent=(item.liked?'♥ ':'♡ ')+(item.likes||0);
-  like.onclick=async()=>{if(!requireMembershipForInteraction())return;try{item.liked=!item.liked;item.likes=Math.max(0,(item.likes||0)+(item.liked?1:-1));await albumTx('readwrite',s=>s.put(item));like.textContent=(item.liked?'♥ ':'♡ ')+(item.likes||0);like.classList.toggle('liked',!!item.liked);const albumLike=$('#albumItems .album-item');if(albumLike&&openedAlbum===item.album)renderAlbumItems((await getAllMedia()).filter(x=>x.album===openedAlbum))}catch(err){alert('Не удалось сохранить лайк: '+(err?.message||err))}};
-  const toggle=document.createElement('button');toggle.type='button';toggle.className='post-action';toggle.textContent='💬 '+(item.comments||[]).length+' комментариев';
-  const comments=document.createElement('div');comments.className='comments';comments.hidden=true;
-  (item.comments||[]).forEach((c,index)=>{const row=document.createElement('div');row.className='comment';const b=document.createElement('b');decorateCommentAuthor(b,c.author);const t=document.createElement('span');t.textContent=c.body;row.append(b,t);if(currentMemberIsAdmin){const remove=document.createElement('button');remove.type='button';remove.className='delete-control';remove.textContent='🗑 Удалить';remove.onclick=async()=>{if(!currentMemberIsAdmin)return;item.comments.splice(index,1);await albumTx('readwrite',s=>s.put(item));const all=await getAllMedia();renderRecentAlbumPosts(all);if(openedAlbum===item.album)renderAlbumItems(all.filter(x=>x.album===openedAlbum))};row.append(remove)}comments.append(row)});
-  const form=document.createElement('div');form.className='comment-form';const nameInput=document.createElement('input');nameInput.className='comment-author-input';nameInput.maxLength=48;nameInput.value=currentMemberName();nameInput.readOnly=true;nameInput.setAttribute('aria-label','Имя участника');const input=document.createElement('input');input.className='comment-text-input';input.maxLength=180;input.placeholder='Написать комментарий...';const send=document.createElement('button');send.type='button';send.textContent='Ответить';
-  const submit=async()=>{if(!requireMembershipForInteraction())return;const value=input.value.trim();if(!value)return;const author=currentMemberName();item.comments=item.comments||[];item.comments.push({author,body:value,at:Date.now()});try{await albumTx('readwrite',s=>s.put(item));input.value='';comments.querySelectorAll('.comment').forEach(x=>x.remove());item.comments.forEach(c=>{const row=document.createElement('div');row.className='comment';const b=document.createElement('b');decorateCommentAuthor(b,c.author);const t=document.createElement('span');t.textContent=c.body;row.append(b,t);if(currentMemberIsAdmin)addDeleteControl(row,'Удалить');comments.insertBefore(row,form)});toggle.textContent='💬 '+item.comments.length+' комментариев'}catch(err){alert('Не удалось сохранить комментарий: '+(err?.message||err))}};
-  input.onfocus=()=>{if(!hasActiveMembership()){input.blur();requireMembershipForInteraction()}};
-  send.onclick=submit;input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit()}};form.append(nameInput,input,send);comments.append(form);
-  toggle.onclick=()=>{comments.hidden=!comments.hidden};
+  const like=document.createElement('button');like.type='button';like.className='post-action'+(item.liked?' liked':'');like.textContent=(item.liked?'♥ ':'♡ ')+(item.likes||0);
+  like.onclick=async()=>{if(!requireMembershipForInteraction())return;like.disabled=true;try{const data=await albumPost('/api/albums/item/like',{itemId:item.id});item.liked=!!data.liked;item.likes=Number(data.likesCount||0);like.textContent=(item.liked?'♥ ':'♡ ')+item.likes;like.classList.toggle('liked',item.liked)}catch(err){alert(err.message||'Не удалось сохранить лайк.')}finally{like.disabled=false}};
+  const comments=makeAlbumCommentPanel(item);
+  const toggle=document.createElement('button');toggle.type='button';toggle.className='post-action';toggle.textContent='💬 '+(item.comments||[]).length+' комментариев';toggle.onclick=()=>{comments.hidden=!comments.hidden};
   foot.append(like,toggle);post.append(foot,comments);
-  let media;
-  if(item.type&&item.type.startsWith('image/')){media=document.createElement('img');media.className='album-wall-media';media.style.cssText='display:block;width:100%;height:auto;max-height:360px;object-fit:contain;background:#15191e;margin-top:10px;border-radius:3px';media.src=URL.createObjectURL(item.blob);media.alt=item.caption||item.name}
-  else if(item.type&&item.type.startsWith('video/')){media=document.createElement('video');media.className='album-wall-media';media.style.cssText='display:block;width:100%;height:auto;max-height:360px;object-fit:contain;background:#15191e;margin-top:10px;border-radius:3px';media.src=URL.createObjectURL(item.blob);media.controls=true;media.preload='metadata'}
-  else if(item.type&&item.type.startsWith('audio/')){media=document.createElement('audio');media.className='album-wall-audio';media.style.cssText='display:block;width:100%;max-width:100%;margin-top:10px';media.src=URL.createObjectURL(item.blob);media.controls=true}
-  if(media)post.append(media);
-  const link=document.createElement('a');link.href='#gallery';link.className='album-wall-link';link.textContent='Открыть альбом →';
-  link.onclick=e=>{e.preventDefault();openAlbum(item.album);$('#gallery').scrollIntoView({behavior:'smooth',block:'start'})};
-  post.append(link);
-  if(currentMemberIsAdmin){
-   const remove=document.createElement('button');remove.type='button';remove.className='delete-control';remove.textContent='Удалить публикацию';top.append(remove);
-   remove.onclick=async event=>{event.preventDefault();event.stopPropagation();if(!currentMemberIsAdmin)return;if(!confirm('Удалить публикацию, файл и комментарии из альбома?'))return;try{await deleteAlbumMedia(item.id);const all=await getAllMedia();renderAlbumCards(all);renderRecentAlbumPosts(all);if(openedAlbum===item.album)renderAlbumItems(all.filter(x=>x.album===openedAlbum))}catch(err){alert('Не удалось удалить публикацию: '+(err?.message||err))}};
-  }
+  const link=document.createElement('a');link.href='#gallery';link.className='album-wall-link';link.textContent='Открыть альбом →';link.onclick=e=>{e.preventDefault();openAlbum(item.albumId);$('#gallery').scrollIntoView({behavior:'smooth',block:'start'})};post.append(link);
+  if(currentMemberIsAdmin){const remove=document.createElement('button');remove.type='button';remove.className='delete-control';remove.textContent='Удалить публикацию';remove.onclick=()=>deleteAlbumItem(item,remove);top.append(remove)}
   wall.append(post);
  });
 }
-async function refreshAlbumList(){const all=await getAllMedia();renderAlbumCards(all);renderRecentAlbumPosts(all)}
-
-async function openAlbum(name){
- openedAlbum=name;$('#openedAlbumName').textContent=name;$('#albumList').hidden=true;$('#albumView').hidden=false;
- try{const all=albumDb?await getAllMedia():[];renderAlbumItems(all.filter(x=>x.album===name))}
- catch(err){renderAlbumItems([])}
+function updateAlbumSyncStatus(text){
+ const note=$('#albumSyncStatus');if(note)note.textContent=text;
 }
-function createCommunityAlbum(){
+async function readFileChunkAsBase64(blob){
+ const bytes=new Uint8Array(await blob.arrayBuffer());let binary='';
+ for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+0x8000,bytes.length)));
+ return btoa(binary);
+}
+function getAlbumMime(file){
+ const type=String(file.type||'').toLowerCase();
+ const allowed=new Set(['image/jpeg','image/png','image/webp','image/gif','image/avif','video/mp4','video/webm','video/quicktime','audio/mpeg','audio/mp3','audio/mp4','audio/x-m4a','audio/aac','audio/wav','audio/x-wav','audio/ogg','audio/webm','audio/flac']);
+ if(allowed.has(type))return type;
+ const ext=(file.name||'').split('.').pop().toLowerCase();
+ const map={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',avif:'image/avif',mp4:'video/mp4',webm:'video/webm',mov:'video/quicktime',mp3:'audio/mpeg',m4a:'audio/x-m4a',aac:'audio/aac',wav:'audio/wav',ogg:'audio/ogg',flac:'audio/flac'};
+ return map[ext]||'';
+}
+async function uploadAlbumBlob(blob,albumId,metadata={},onProgress){
+ const fileName=metadata.fileName||blob.name||'album-media';
+ const mimeType=metadata.mimeType||blob.type||getAlbumMime(blob);
+ if(!mimeType)throw new Error('Формат файла «'+fileName+'» не поддерживается.');
+ if(!blob.size||blob.size>MAX_ALBUM_BYTES)throw new Error('Файл «'+fileName+'» должен быть не больше 100 МБ.');
+ let started=null;
+ try{
+  started=await albumPost('/api/albums/upload/start',{
+   albumId,fileName,mimeType,sizeBytes:blob.size,caption:metadata.caption||'',authorName:metadata.authorName||currentMemberName(),
+   sourceLocalId:metadata.sourceLocalId||null,likesCount:metadata.likesCount||0,createdAt:metadata.createdAt||null,legacyComments:metadata.legacyComments||[]
+  });
+  if(started.duplicate)return {duplicate:true};
+  const mediaId=started.mediaId,chunkSize=Number(started.chunkSize||ALBUM_CHUNK_BYTES),total=Math.ceil(blob.size/chunkSize);
+  for(let index=0;index<total;index++){
+   const part=blob.slice(index*chunkSize,Math.min(blob.size,(index+1)*chunkSize));
+   const data=await readFileChunkAsBase64(part);
+   await albumPost('/api/albums/upload/chunk',{mediaId,chunkIndex:index,data});
+   if(onProgress)onProgress(index+1,total);
+  }
+  return await albumPost('/api/albums/upload/finish',{mediaId});
+ }catch(error){
+  if(started?.mediaId){try{await albumPost('/api/albums/upload/cancel',{mediaId:started.mediaId})}catch(_){}}
+  throw error;
+ }
+}
+async function migrateLegacyAlbums(){
+ if(!currentMemberIsAdmin||albumMigrationChecked)return false;
+ if(albumMigrationPromise)return albumMigrationPromise;
+ albumMigrationPromise=(async()=>{
+  try{
+   await openAlbumDb();
+   const legacyItems=await getAllMedia();
+   const names=readSavedAlbumNames();
+   const allNames=[...new Set([...names,...legacyItems.map(item=>item.album).filter(name=>typeof name==='string'&&name.trim())])];
+   if(!allNames.length&&!legacyItems.length){albumMigrationChecked=true;return false}
+   updateAlbumSyncStatus('Нашёл старые альбомы на этом устройстве. Переношу их в общее хранилище…');
+   for(const name of allNames){
+    let album=sharedAlbums.find(x=>x.name.toLocaleLowerCase('ru')===name.toLocaleLowerCase('ru'));
+    if(!album){
+     try{
+      const data=await albumPost('/api/albums/create',{name});
+      album={id:data.album.id,name:data.album.name,items:[]};sharedAlbums.push(album);
+     }catch(error){
+      if(!/уже существует/i.test(error.message))throw error;
+      sharedAlbums=await fetchSharedAlbums();album=sharedAlbums.find(x=>x.name.toLocaleLowerCase('ru')===name.toLocaleLowerCase('ru'));
+      if(!album)throw error;
+     }
+    }
+   }
+   let migrated=0,skipped=0;
+   for(const item of legacyItems){
+    const album=sharedAlbums.find(x=>x.name.toLocaleLowerCase('ru')===String(item.album||'').toLocaleLowerCase('ru'));
+    if(!album){skipped++;continue}
+    const sourceLocalId=String(item.id||'');
+    if((album.items||[]).some(x=>x.sourceLocalId===sourceLocalId)){continue}
+    if(!(item.blob instanceof Blob)){skipped++;continue}
+    const legacyComments=(Array.isArray(item.comments)?item.comments:[]).map(comment=>({
+     author:comment.author||'Участник',body:comment.body||'',at:comment.at?new Date(comment.at).toISOString():null
+    }));
+    const createdAt=item.createdAt?new Date(item.createdAt).toISOString():new Date().toISOString();
+    await uploadAlbumBlob(item.blob,album.id,{
+     fileName:item.name||'legacy-media',mimeType:item.type||item.blob.type||getAlbumMime(item.blob),
+     caption:item.caption||'',authorName:item.author||'Гость_Братвы',sourceLocalId,likesCount:Number(item.likes||0),
+     createdAt,legacyComments
+    });
+    migrated++;
+   }
+   if(migrated||allNames.length){sharedAlbums=await fetchSharedAlbums();renderAlbumCards();renderRecentAlbumPosts(sharedAlbums.flatMap(album=>(album.items||[]).map(item=>({...item,albumId:album.id,albumName:album.name}))))}
+   albumMigrationChecked=true;
+   updateAlbumSyncStatus(skipped?'Старые альбомы перенесены. Некоторые файлы пропущены: проверьте форматы и размер до 100 МБ.':'Старые альбомы перенесены в общее хранилище. Теперь они видны всем участникам.');
+   return migrated>0;
+  }catch(error){
+   updateAlbumSyncStatus('Не удалось перенести часть старых альбомов: '+(error.message||error)+'. Обнови страницу после проверки соединения.');
+   return false;
+  }finally{albumMigrationPromise=null}
+ })();
+ return albumMigrationPromise;
+}
+async function refreshAlbumList(){
+ sharedAlbums=await fetchSharedAlbums();
+ renderAlbumCards();
+ const allItems=sharedAlbums.flatMap(album=>(album.items||[]).map(item=>({...item,albumId:album.id,albumName:album.name})));
+ renderRecentAlbumPosts(allItems);
+ if(currentMemberIsAdmin&&!albumMigrationChecked){
+  await migrateLegacyAlbums();
+  if(albumMigrationChecked){
+   sharedAlbums=await fetchSharedAlbums();renderAlbumCards();
+   const refreshed=sharedAlbums.flatMap(album=>(album.items||[]).map(item=>({...item,albumId:album.id,albumName:album.name})));
+   renderRecentAlbumPosts(refreshed);
+  }
+ }
+}
+async function openAlbum(albumId){
+ openedAlbum=albumId;
+ let album=sharedAlbums.find(x=>x.id===albumId);
+ if(!album){await refreshAlbumList();album=sharedAlbums.find(x=>x.id===albumId)}
+ if(!album)return;
+ $('#openedAlbumName').textContent=album.name;
+ $('#albumList').hidden=true;$('#albumView').hidden=false;
+ renderAlbumItems(album.items||[]);
+}
+async function createCommunityAlbum(){
  if(!currentMemberIsAdmin)return;
- const input=$('#albumName');
- const name=(input.value||'').trim();
+ const input=$('#albumName'),name=(input.value||'').trim();
  if(!name){alert('Сначала введи название альбома.');input.focus();return}
- const exists=getAlbumNames([]).some(x=>x.toLocaleLowerCase('ru')===name.toLocaleLowerCase('ru'));
- if(exists){alert('Альбом с таким названием уже существует.');input.focus();return}
- saveAlbumName(name);
- input.value='';
- // Switch views immediately; no database or file upload is required to create an album.
- $('#openedAlbumName').textContent=name;
- $('#albumList').hidden=true;
- $('#albumView').hidden=false;
- renderAlbumItems([]);
- refreshAlbumList().catch(()=>{});
+ if(sharedAlbums.some(album=>album.name.toLocaleLowerCase('ru')===name.toLocaleLowerCase('ru'))){alert('Альбом с таким названием уже существует.');input.focus();return}
+ const button=$('#createAlbum');button.disabled=true;
+ try{
+  const data=await albumPost('/api/albums/create',{name});input.value='';await refreshAlbumList();await openAlbum(data.album.id);
+ }catch(error){alert(error.message||'Не удалось создать альбом.')}
+ finally{button.disabled=false}
 }
 $('#createAlbum').onclick=createCommunityAlbum;
 $('#albumName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();createCommunityAlbum()}});
-$('#backAlbums').onclick=async()=>{$('#albumView').hidden=true;$('#albumList').hidden=false;await refreshAlbumList()};
+$('#backAlbums').onclick=async()=>{$('#albumView').hidden=true;$('#albumList').hidden=false;openedAlbum='';await refreshAlbumList()};
 $('#uploadMedia').addEventListener('click',async()=>{
  if(!currentMemberIsAdmin)return;
- const picker=$('#mediaFiles'), status=$('#uploadStatus'), button=$('#uploadMedia');
+ const picker=$('#mediaFiles'),status=$('#uploadStatus'),button=$('#uploadMedia');
  const files=Array.from(picker.files||[]);
  const say=message=>{if(status)status.textContent=message};
- if(!files.length){say('Файл не выбран. Нажми на поле выбора файла и выбери фото, видео или музыку.');picker.click();return}
- if(!openedAlbum){say('Сначала открой альбом, в который нужно добавить файл.');return}
- const accepted=files.filter(file=>/^(image|video|audio)\//i.test(file.type)||/\.(png|jpe?g|gif|webp|bmp|mp4|webm|mov|mp3|wav|ogg|m4a|aac|flac)$/i.test(file.name));
- if(accepted.length!==files.length){say('Не удалось определить формат одного из файлов. Выбери фото, видео или аудио.');return}
- const tooLarge=accepted.filter(file=>file.size>100*1024*1024);
- if(tooLarge.length){say('Файл больше 100 МБ: '+tooLarge.map(f=>f.name).join(', '));return}
- button.disabled=true;button.textContent='Загружаем…';say('Сохраняю файлы в альбом…');
+ if(!files.length){say('Файл не выбран. Выбери фото, видео или музыку.');picker.click();return}
+ const album=sharedAlbums.find(x=>x.id===openedAlbum);
+ if(!album){say('Сначала открой альбом, в который нужно добавить файл.');return}
+ for(const file of files){if(!getAlbumMime(file)){say('Формат файла «'+file.name+'» не поддерживается.');return}if(file.size>MAX_ALBUM_BYTES){say('Файл «'+file.name+'» больше 100 МБ.');return}}
+ button.disabled=true;button.textContent='Загружаем…';
  try{
-  await openAlbumDb();
-  const caption=$('#uploadCaption').value.trim();
-  const author=($('#uploadAuthor').value||'').trim()||'Гость_Братвы';
-  for(const file of accepted){
-   const item={id:'m'+Date.now()+Math.random().toString(16).slice(2),album:openedAlbum,name:file.name,type:file.type||'application/octet-stream',blob:file,caption,author,likes:0,liked:false,comments:[],createdAt:Date.now()};
-   await albumTx('readwrite',store=>store.put(item));
+  const caption=$('#uploadCaption').value.trim(),author=($('#uploadAuthor').value||'').trim()||currentMemberName();
+  for(let index=0;index<files.length;index++){
+   const file=files[index];
+   say('Загружаю '+(index+1)+' из '+files.length+': '+file.name);
+   await uploadAlbumBlob(file,openedAlbum,{fileName:file.name,mimeType:getAlbumMime(file),caption,authorName:author},(done,total)=>say(file.name+': '+done+' из '+total+' частей'));
   }
-  const all=await getAllMedia();
-  const current=all.filter(item=>item.album===openedAlbum);
-  renderAlbumItems(current);renderAlbumCards(all);renderRecentAlbumPosts(all);
-  picker.value='';$('#uploadCaption').value='';
-  say('Готово: добавлено файлов — '+accepted.length+'. Они появились в альбоме и на стене группы.');
- }catch(err){
-  const message=err?.message||String(err);
-  say('Ошибка загрузки: '+message);
-  console.error('Album upload failed:',err);
- }finally{
-  button.disabled=false;button.textContent='Загрузить в альбом';
- }
+  picker.value='';$('#uploadCaption').value='';say('Готово: добавлено файлов — '+files.length+'. Они доступны всем участникам.');
+  await refreshAlbumList();await openAlbum(openedAlbum);
+ }catch(err){say('Ошибка загрузки: '+(err.message||err));console.error('Shared album upload failed:',err)}
+ finally{button.disabled=false;button.textContent='Загрузить в альбом'}
 });
 (async()=>{
- try{await openAlbumDb();await refreshAlbumList()}
- catch(err){
-  renderAlbumCards([]);
-  const note=document.querySelector('.album-note');
-  if(note)note.textContent='Хранилище медиа недоступно в этом режиме. Открой скачанный HTML-файл в обычной вкладке Chrome или Firefox.';
+ try{await refreshAlbumList()}
+ catch(err){renderAlbumCards();updateAlbumSyncStatus('Не удалось подключиться к общим альбомам. Обнови страницу чуть позже.');console.warn('Shared album loading failed:',err)}
+})();
+efox.';
  }
 })();
 </script></body></html>
