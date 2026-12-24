@@ -368,8 +368,8 @@ export default {
                 "UPDATE admin_invites SET used_by_member_id = ?, used_at = ? WHERE id = ? AND code_hash = ?"
               ).bind(id, now, inviteId, invite.code_hash),
               env.DB.prepare(
-                "INSERT INTO members (id, name, name_key, avatar, role, telegram_url) SELECT ?, ?, ?, ?, 'admin', NULL WHERE changes() = 1"
-              ).bind(id, name, nameKey, avatar)
+                "INSERT INTO members (id, name, name_key, avatar, role, telegram_url) SELECT ?, ?, ?, ?, 'admin', NULL WHERE EXISTS (SELECT 1 FROM admin_invites WHERE id = ? AND code_hash = ? AND used_by_member_id = ?)"
+              ).bind(id, name, nameKey, avatar, inviteId, invite.code_hash, id)
             ]);
             if (Number(results?.[0]?.meta?.changes || 0) !== 1 || Number(results?.[1]?.meta?.changes || 0) !== 1) {
               return json({ error: "Код администратора уже использован для другого профиля. Обратись к владельцу." }, 409);
