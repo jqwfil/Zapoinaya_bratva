@@ -465,11 +465,11 @@ body.beer-modal-open{overflow:hidden}
 .bar-game-start:active{transform:translate(-50%,2px);box-shadow:0 2px 0 #3a1c13,0 0 12px #f6bd5888}
 .bar-game-start:focus-visible,.bar-game-exit:focus-visible,.bar-game-back:focus-visible{outline:3px solid #ffe4a8;outline-offset:3px}
 .bar-game-placeholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:radial-gradient(ellipse at center,#714729 0%,#382319 58%,#160e0b 100%);color:#f7dfb4;text-align:center}
-.bar-game-placeholder[hidden],.bar-game-splash[hidden],.bar-game-start[hidden]{display:none!important}
+.bar-game-placeholder[hidden],.bar-game-splash[hidden],.bar-game-start[hidden],.bar-game-room[hidden],.bar-game-back[hidden]{display:none!important}
 .bar-game-placeholder-icon{width:76px;height:76px;display:grid;place-items:center;border:2px solid #d6aa64;border-radius:50%;background:#3d281b;font-size:42px;box-shadow:0 0 22px #efb85a55}
 .bar-game-placeholder h3{margin:0;color:#ffe1a8;font-size:clamp(20px,4vw,30px);text-shadow:0 2px #28160e}
 .bar-game-placeholder p{max-width:440px;margin:0;color:#e8cda3;font-size:14px;line-height:1.55}
-.bar-game-back{margin-top:5px;padding:9px 16px;border:1px solid #d1a15e;background:#704329;color:#fff0d5;font-weight:700}
+.bar-game-room{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}.bar-game-back{position:absolute;left:50%;bottom:12px;z-index:5;transform:translateX(-50%);margin:0;padding:9px 16px;border:1px solid #d1a15e;background:#704329;color:#fff0d5;font-weight:700;box-shadow:0 2px 8px #0009}
 .bar-game-exit{display:block;min-width:132px;margin:12px auto 0;padding:10px 24px;border:1px solid #986a43;background:linear-gradient(#70452f,#4c2b21);color:#f4dfc2;font-weight:700;letter-spacing:.3px}
 .bar-game-exit:hover{background:linear-gradient(#85563a,#5c3628)}
 body.dark .bar-game-card{border-color:#66503a}
@@ -567,8 +567,9 @@ body.dark .bar-game-note{color:#ae9e89}
 <div class="bar-game-placeholder-icon" aria-hidden="true">🍺</div>
 <h3>Готтэй уже за стойкой</h3>
 <p>Игровая сцена готовится. Здесь появятся Готтэй, напитки и реакции на твои коктейли.</p>
-<button type="button" class="btn bar-game-back" id="barGameBackButton">← К заставке</button>
 </div>
+<img class="bar-game-room" id="barGameRoom" src="/bar-game-room.webp" alt="Интерьер бара" hidden>
+<button type="button" class="btn bar-game-back" id="barGameBackButton" hidden>← К заставке</button>
 </div>
 <button type="button" class="btn bar-game-exit" id="barGameExit">Выйти</button>
 </div>
@@ -2522,17 +2523,22 @@ $('#uploadMedia').addEventListener('click',async()=>{
  const placeholder=document.getElementById('barGamePlaceholder');
  const back=document.getElementById('barGameBackButton');
  const exit=document.getElementById('barGameExit');
- if(!play||!modal||!splash||!start||!placeholder||!back||!exit)return;
+ const room=document.getElementById('barGameRoom');
+ if(!play||!modal||!splash||!start||!placeholder||!back||!exit||!room)return;
  let previousFocus=null;
  function showSplash(){
   splash.hidden=false;
   start.hidden=false;
   placeholder.hidden=true;
+  room.hidden=true;
+  back.hidden=true;
  }
  function startGame(){
   splash.hidden=true;
   start.hidden=true;
-  placeholder.hidden=false;
+  placeholder.hidden=true;
+  room.hidden=false;
+  back.hidden=false;
   back.focus();
  }
  function openBarGame(){
