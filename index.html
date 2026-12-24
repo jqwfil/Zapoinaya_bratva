@@ -192,6 +192,39 @@ body.dark .member-owner{background:#453c2c;color:#e8c982}
 body.dark .member-action{background:#2b3541;border-color:#48596a;color:#c5d5e5}
 body.dark .member-remove{background:#39272d;border-color:#65404a;color:#ffabb5}
 body.dark .member-demote{background:#403829;border-color:#705b35;color:#e7c779}
+.wall-file-picker{margin:8px 0 14px;padding:10px;border:1px solid #e3e8ed;border-radius:4px;background:#f8fafc}
+.wall-file-input,.comment-file-input{display:none}
+.wall-file-button,.comment-attach-btn{display:inline-block;padding:7px 10px;border:1px solid #d5dde5;border-radius:4px;background:#fff;color:#42648b;font-size:12px;cursor:pointer}
+.wall-file-list,.comment-file-status{display:block;margin-top:6px;color:#8b96a1;font-size:11px;overflow-wrap:anywhere}
+.wall-media-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:9px;margin:10px 0}
+.wall-media-item{min-width:0;background:#f5f7f9;border:1px solid #e4e9ee;border-radius:5px;padding:6px;overflow:hidden}
+.wall-media-item img,.wall-media-item video{display:block;width:100%;max-height:380px;object-fit:contain;border-radius:3px;background:#161b22}
+.wall-media-item audio{display:block;width:100%;max-width:100%;margin:12px 0}
+.wall-media-item a{display:block;color:#42648b;font-size:12px;overflow-wrap:anywhere;padding:10px}
+.wall-media-filename{font-size:10px;color:#8794a2;margin-top:5px;overflow-wrap:anywhere}
+.comment-main{min-width:0;width:100%}
+.comment-header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.comment-time{font-size:10px;color:#9aa3ad}
+.comment-body{font-size:12px;color:#555;overflow-wrap:anywhere;margin-top:4px;white-space:pre-wrap}
+.comment-actions,.comment-reply-actions{display:flex;gap:14px;align-items:center;margin-top:4px}
+.comment-replies{margin:7px 0 0 14px;padding-left:10px;border-left:2px solid #e7edf2}
+.comment-reply{padding:5px 0;font-size:12px}
+.comment-reply-line{overflow-wrap:anywhere;line-height:1.5}
+.comment-reply-line strong{color:#42648b;font-weight:700}
+.comment-reply-line span{color:#555;white-space:pre-wrap}
+.reply-form{display:flex;gap:6px;margin:6px 0 5px}
+.reply-form[hidden]{display:none}
+.reply-form input{flex:1;min-width:0;padding:7px 8px;border:1px solid #d9dfe5;border-radius:3px;font:12px Arial}
+.reply-form button{border:0;border-radius:3px;padding:0 9px;background:#e8edf2;color:#42648b;cursor:pointer}
+.comment-attachment-picker{display:flex;align-items:center;gap:7px;flex-wrap:wrap;width:100%}
+.comment-file-status{display:inline;margin:0}
+.comment-media-gallery{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin:6px 0}
+body.dark .wall-file-picker,body.dark .wall-media-item{background:#242d38;border-color:#354252}
+body.dark .wall-file-button,body.dark .comment-attach-btn{background:#303d4b;border-color:#48596a;color:#c5d5e5}
+body.dark .comment-replies{border-color:#405164}
+body.dark .comment-reply-line strong{color:#b9d1e8}
+body.dark .comment-reply-line span,body.dark .comment-body{color:#cbd5df}
+body.dark .reply-form input{background:#1d2630;color:#e4ebf3;border-color:#4b5a69}
 </style></head>
 <body>
 <div class="top"><div class="topin"><div class="vkmark">vk</div><input class="search" placeholder="Поиск по сайту"><div class="topright">сообщество друзей · 2017</div><button type="button" class="theme-toggle" id="themeToggle" aria-label="Переключить тему" title="Переключить тему">🌙 Тёмная тема</button></div></div>
@@ -254,7 +287,7 @@ body.dark .member-demote{background:#403829;border-color:#705b35;color:#e7c779}
 </div>
 <footer>ЗАПОЙНАЯ БРАТВА · СДЕЛАНО ДРУЗЬЯМИ ДЛЯ ДРУЗЕЙ · 2017—2026</footer>
 </div>
-<div class="modal" id="modal"><div class="dialog"><h3>Новая публикация</h3><label for="postType">Что публикуем?</label><select id="postType" class="post-type-select"><option value="entry">Запись</option><option value="idea">Идея</option></select><label>Как тебя зовут?</label><input id="author" placeholder="Твой ник"><label>Что происходит?</label><textarea id="message" placeholder="Расскажи всем..."></textarea><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn mutedbtn" id="cancel">Отмена</button><button class="btn" id="publish">Опубликовать</button></div></div></div>
+<div class="modal" id="modal"><div class="dialog"><h3>Новая публикация</h3><label for="postType">Что публикуем?</label><select id="postType" class="post-type-select"><option value="entry">Запись</option><option value="idea">Идея</option></select><label>Как тебя зовут?</label><input id="author" placeholder="Твой ник"><label>Что происходит?</label><textarea id="message" placeholder="Расскажи всем..."></textarea><div class="wall-file-picker"><label class="wall-file-button" for="postMedia">📎 Прикрепить фото, видео или музыку</label><input id="postMedia" class="wall-file-input" type="file" accept="image/*,video/*,audio/*" multiple><div class="wall-file-list" id="postMediaList">Можно добавить до 3 файлов, каждый до 8 МБ.</div></div><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn mutedbtn" id="cancel">Отмена</button><button class="btn" id="publish">Опубликовать</button></div></div></div>
 <div class="modal" id="joinModal" role="dialog" aria-modal="true" aria-labelledby="joinTitle">
 <div class="dialog join-dialog">
 <div class="join-emblem">🍺</div>
@@ -687,46 +720,128 @@ loadMembers();
  try{await refreshAlbumList()}catch(e){}
 })();
 
-$('#newPost').onclick=()=>{ $('#author').value=currentMemberName(); $('#postType').value='entry'; $('#modal').classList.add('open') };$('#cancel').onclick=()=>$('#modal').classList.remove('open');
+$('#newPost').onclick=()=>{ $('#author').value=currentMemberName(); $('#postType').value='entry'; $('#postMedia').value=''; $('#postMediaList').textContent='Можно добавить до 3 файлов, каждый до 8 МБ.'; $('#modal').classList.add('open') };$('#cancel').onclick=()=>$('#modal').classList.remove('open');
+$('#postMedia').addEventListener('change',()=>{try{validateSelectedMedia(selectedMediaFiles($('#postMedia')))}catch(error){alert(error.message);$('#postMedia').value=''}const files=selectedMediaFiles($('#postMedia'));$('#postMediaList').textContent=files.length?files.map(file=>file.name).join(' · '):'Можно добавить до 3 файлов, каждый до 8 МБ.'});
 
+const MAX_CLIENT_MEDIA_BYTES=8*1024*1024;
+function readFileAsDataUrl(file){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));
+  reader.onerror=()=>reject(new Error('Не удалось прочитать файл '+file.name));reader.readAsDataURL(file);
+ });
+}
+function selectedMediaFiles(input){return Array.from(input?.files||[])}
+function validateSelectedMedia(files){
+ if(files.length>3)throw new Error('Можно прикрепить не больше трёх файлов.');
+ for(const file of files){
+  if(file.size>MAX_CLIENT_MEDIA_BYTES)throw new Error('Файл «'+file.name+'» больше 8 МБ.');
+  if(!file.type.startsWith('image/')&&!file.type.startsWith('video/')&&!file.type.startsWith('audio/'))throw new Error('Можно прикреплять только изображения, видео и аудио.');
+  if(file.type==='image/svg+xml')throw new Error('SVG-файлы не поддерживаются.');
+ }
+}
+async function uploadMediaFiles(files){
+ const selected=Array.from(files||[]);if(!selected.length)return [];
+ validateSelectedMedia(selected);
+ if(!requireMembershipForInteraction())throw new Error('Сначала вступи в сообщество.');
+ const uploaded=[];
+ for(const file of selected){
+  const dataUrl=await readFileAsDataUrl(file);
+  const response=await fetch('/api/media/upload',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json',...profileAuthHeaders()},body:JSON.stringify({fileName:file.name,mimeType:file.type,dataUrl})});
+  const data=await response.json();
+  if(response.status===401){clearLocalMembership();openJoinModal();throw new Error('Сессия закончилась. Вступи в сообщество снова.')}
+  if(!response.ok)throw new Error(data.error||'Не удалось загрузить файл «'+file.name+'».');
+  uploaded.push(data.media.id);
+ }
+ return uploaded;
+}
+function makeMediaGallery(attachments,extraClass=''){
+ const list=document.createElement('div');list.className='wall-media-gallery'+(extraClass?' '+extraClass:'');
+ (attachments||[]).forEach(file=>{
+  const url='/api/media/'+encodeURIComponent(file.id),item=document.createElement('div');item.className='wall-media-item';
+  if(file.mimeType?.startsWith('image/')){const media=document.createElement('img');media.src=url;media.alt=file.fileName||'Изображение';media.loading='lazy';item.append(media)}
+  else if(file.mimeType?.startsWith('video/')){const media=document.createElement('video');media.src=url;media.controls=true;media.preload='metadata';item.append(media)}
+  else if(file.mimeType?.startsWith('audio/')){const media=document.createElement('audio');media.src=url;media.controls=true;media.preload='metadata';item.append(media)}
+  else{const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='📎 '+(file.fileName||'Открыть файл');item.append(link)}
+  if(file.fileName){const caption=document.createElement('div');caption.className='wall-media-filename';caption.textContent=file.fileName;item.append(caption)}
+  list.append(item);
+ });
+ if(!list.children.length)list.hidden=true;
+ return list;
+}
+function createCommentAttachmentPicker(){
+ const box=document.createElement('div');box.className='comment-attachment-picker';
+ const input=document.createElement('input');input.type='file';input.className='comment-file-input';input.accept='image/*,video/*,audio/*';input.multiple=true;
+ const label=document.createElement('button');label.type='button';label.className='comment-attach-btn';label.textContent='📎 Прикрепить';
+ const status=document.createElement('span');status.className='comment-file-status';status.textContent='Файлы не выбраны';
+ label.addEventListener('click',()=>{if(!requireMembershipForInteraction())return;input.click()});
+ input.addEventListener('change',()=>{try{validateSelectedMedia(selectedMediaFiles(input))}catch(error){alert(error.message);input.value=''}const files=selectedMediaFiles(input);status.textContent=files.length?files.map(file=>file.name).join(' · '):'Файлы не выбраны'});
+ box.append(label,input,status);return {box,input,status};
+}
+function makeLikeButton(className,liked,count){
+ const button=document.createElement('button');button.type='button';button.className='post-action '+className+(liked?' liked':'');
+ button.dataset.liked=liked?'1':'0';button.textContent=(liked?'♥ ':'♡ ')+(count||0);return button;
+}
+function makeReplyForm(){
+ const form=document.createElement('div');form.className='reply-form';form.hidden=true;
+ const input=document.createElement('input');input.type='text';input.maxLength=500;input.placeholder='Написать ответ...';input.className='reply-text-input';
+ const send=document.createElement('button');send.type='button';send.className='comment-reply-send';send.textContent='Ответить';
+ form.append(input,send);return form;
+}
+function createReplyNode(reply){
+ const row=document.createElement('div');row.className='comment-reply';row.dataset.replyId=reply.id;
+ const line=document.createElement('div');line.className='comment-reply-line';
+ const author=document.createElement('strong');author.textContent='['+(reply.authorName||'Участник')+'],';
+ const body=document.createElement('span');body.textContent=' '+(reply.body||'');
+ line.append(author,body);
+ const actions=document.createElement('div');actions.className='comment-reply-actions';
+ const like=makeLikeButton('reply-like-btn',!!reply.likedByMe,reply.likesCount||0);like.dataset.replyId=reply.id;actions.append(like);
+ row.append(line,actions);return row;
+}
+function createCommentNode(comment){
+ const row=document.createElement('div');row.className='comment';row.dataset.commentId=comment.id;
+ const main=document.createElement('div');main.className='comment-main';
+ const header=document.createElement('div');header.className='comment-header';
+ const author=document.createElement('b');decorateCommentAuthor(author,comment.authorName||'Участник');
+ const time=document.createElement('span');time.className='comment-time';time.textContent=comment.createdAt?new Date(comment.createdAt).toLocaleString('ru-RU'):'';
+ header.append(author,time);
+ const body=document.createElement('div');body.className='comment-body';body.textContent=comment.body||'';
+ const media=makeMediaGallery(comment.attachments||[],'comment-media-gallery');
+ const actions=document.createElement('div');actions.className='comment-actions';
+ const like=makeLikeButton('comment-like-btn',!!comment.likedByMe,comment.likesCount||0);like.dataset.commentId=comment.id;
+ const answer=document.createElement('button');answer.type='button';answer.className='comment-reply-toggle';answer.textContent='Ответить';
+ actions.append(like,answer);
+ const replies=document.createElement('div');replies.className='comment-replies';
+ const replyList=document.createElement('div');replyList.className='comment-replies-list';
+ (comment.replies||[]).forEach(reply=>replyList.append(createReplyNode(reply)));
+ const replyForm=makeReplyForm();replies.append(replyList,replyForm);
+ main.append(header,body,media,actions,replies);row.append(main);
+ if(currentMemberIsAdmin)addDeleteControl(row,'Удалить');
+ return row;
+}
 function createPostCard(data){
- const el=document.createElement('article');
- el.className='post';el.dataset.postId=data.id;el.dataset.postKind=data.kind;
- const top=document.createElement('div');top.className='posttop';
- const mini=document.createElement('div');mini.className='mini';mini.textContent='🙂';
- top.append(mini,document.createTextNode(data.authorName||'Участник'));
- applyAuthorIdentity(top,data.authorName||'Участник');
- const time=document.createElement('span');time.className='posttime';
- time.textContent=data.createdAt?new Date(data.createdAt).toLocaleString('ru-RU'):'недавно';top.append(time);
+ const el=document.createElement('article');el.className='post';el.dataset.postId=data.id;el.dataset.postKind=data.kind;
+ const top=document.createElement('div');top.className='posttop';const mini=document.createElement('div');mini.className='mini';mini.textContent='🙂';
+ top.append(mini,document.createTextNode(data.authorName||'Участник'));applyAuthorIdentity(top,data.authorName||'Участник');
+ const time=document.createElement('span');time.className='posttime';time.textContent=data.createdAt?new Date(data.createdAt).toLocaleString('ru-RU'):'недавно';top.append(time);
  if(data.kind==='ideas'){const badge=document.createElement('span');badge.className='post-type-badge';badge.textContent='Идея';top.append(badge)}
  const p=document.createElement('p');p.textContent=data.message||'';
- const foot=document.createElement('div');foot.className='postfoot';
- const like=document.createElement('button');like.type='button';like.className='post-action like-btn'+(data.likedByMe?' liked':'');
- like.dataset.likes=String(data.likesCount||0);like.dataset.liked=data.likedByMe?'1':'0';
- like.innerHTML=(data.likedByMe?'♥ ':'♡ ')+'<span>'+String(data.likesCount||0)+'</span>';
+ const media=makeMediaGallery(data.attachments||[],'post-media-gallery');
+ const foot=document.createElement('div');foot.className='postfoot';const like=makeLikeButton('like-btn',!!data.likedByMe,data.likesCount||0);
  const toggle=document.createElement('button');toggle.type='button';toggle.className='post-action comment-toggle';
  const commentsData=Array.isArray(data.comments)?data.comments:[];
  toggle.innerHTML='💬 <span>'+commentsData.length+' '+(commentsData.length===1?'комментарий':commentsData.length<5?'комментария':'комментариев')+'</span>';
  foot.append(like,toggle);
  const comments=document.createElement('div');comments.className='comments';comments.hidden=true;
- commentsData.forEach(comment=>{
-  const row=document.createElement('div');row.className='comment';row.dataset.commentId=comment.id;
-  const author=document.createElement('b');decorateCommentAuthor(author,comment.authorName||'Участник');
-  const body=document.createElement('span');body.textContent=comment.body||'';
-  row.append(author,body);if(currentMemberIsAdmin)addDeleteControl(row,'Удалить');comments.append(row);
- });
- comments.append(createCommentForm());
- if(currentMemberIsAdmin)addDeleteControl(top,'Удалить запись');
- el.append(top,p,foot,comments);return el;
+ commentsData.forEach(comment=>comments.append(createCommentNode(comment)));
+ comments.append(createCommentForm());if(currentMemberIsAdmin)addDeleteControl(top,'Удалить запись');
+ el.append(top,p,media,foot,comments);return el;
 }
 function renderPosts(posts){
  const wall=$('#posts');wall.textContent='';
  if(!Array.isArray(posts)||!posts.length){
   const empty=document.createElement('div');empty.className='album-empty';
   const historicalCount=(Number($('#entries').textContent)||0)+(Number($('#ideas').textContent)||0);
-  empty.textContent=historicalCount>0
-   ?'Старая версия сохранила только счётчик ('+historicalCount+'), но не тексты публикаций. Новые записи теперь будут видны всем.'
-   :'Пока записей нет. Загляни позже.';
+  empty.textContent=historicalCount>0?'Старая версия сохранила только счётчик ('+historicalCount+'), но не тексты публикаций. Новые записи теперь будут видны всем.':'Пока записей нет. Загляни позже.';
   wall.append(empty);return;
  }
  posts.forEach(item=>wall.append(createPostCard(item)));
@@ -734,35 +849,27 @@ function renderPosts(posts){
 async function loadPosts(){
  try{
   const response=await fetch('/api/posts',{headers:{Accept:'application/json',...profileAuthHeaders()},cache:'no-store'});
-  const data=await response.json();
-  if(!response.ok)throw new Error(data.error||'Не удалось загрузить записи.');
-  renderPosts(data.posts||[]);
-  try{await refreshAlbumList()}catch(e){}
+  const data=await response.json();if(!response.ok)throw new Error(data.error||'Не удалось загрузить записи.');
+  renderPosts(data.posts||[]);try{await refreshAlbumList()}catch(e){}
  }catch(error){
-  const wall=$('#posts');wall.textContent='';
-  const msg=document.createElement('div');msg.className='album-empty';msg.textContent='Не удалось загрузить общую стену. Обнови страницу чуть позже.';
-  wall.append(msg);console.warn('Wall loading failed:',error);
+  const wall=$('#posts');wall.textContent='';const msg=document.createElement('div');msg.className='album-empty';msg.textContent='Не удалось загрузить общую стену. Обнови страницу чуть позже.';wall.append(msg);console.warn('Wall loading failed:',error);
  }
 }
 function addDeleteControl(target,label){
  if(!currentMemberIsAdmin)return null;
- const btn=document.createElement('button');btn.type='button';btn.className='delete-control';
- btn.textContent='🗑 '+label;btn.title=label;btn.setAttribute('aria-label',label);
+ const btn=document.createElement('button');btn.type='button';btn.className='delete-control';btn.textContent='🗑 '+label;btn.title=label;btn.setAttribute('aria-label',label);
  btn.addEventListener('click',async function(event){
   event.preventDefault();event.stopPropagation();
-  const post=btn.closest('.post'),comment=btn.closest('.comment');
-  let token='';try{token=localStorage.getItem('zb_admin_token')||''}catch(e){}
+  const post=btn.closest('.post'),comment=btn.closest('.comment');let token='';try{token=localStorage.getItem('zb_admin_token')||''}catch(e){}
   try{
    if(comment&&comment.dataset.commentId){
     const response=await fetch('/api/posts/comment/delete',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token,commentId:comment.dataset.commentId})});
-    const data=await response.json();if(!response.ok)throw new Error(data.error||'Не удалось удалить комментарий.');
-    await loadPosts();return;
+    const data=await response.json();if(!response.ok)throw new Error(data.error||'Не удалось удалить комментарий.');await loadPosts();return;
    }
    if(post&&post.dataset.postId){
     if(!window.confirm('Удалить эту запись вместе со всеми комментариями?'))return;
     const response=await fetch('/api/posts/delete',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token,postId:post.dataset.postId})});
-    const data=await response.json();if(!response.ok)throw new Error(data.error||'Не удалось удалить запись.');
-    await loadPosts();await loadStats();return;
+    const data=await response.json();if(!response.ok)throw new Error(data.error||'Не удалось удалить запись.');await loadPosts();await loadStats();return;
    }
    if(post)post.remove();else if(comment)comment.remove();
   }catch(error){alert(error.message||'Ошибка удаления.')}
@@ -770,67 +877,81 @@ function addDeleteControl(target,label){
  target.append(btn);return btn;
 }
 function decorateCommentAuthor(node,author){
- const profile=adminProfiles[normalizedName(author)];
- node.textContent=author;
+ const profile=adminProfiles[normalizedName(author)];node.textContent=author;
  if(profile){node.classList.add('trigger-author');const role=document.createElement('span');role.className='role-badge';role.textContent=profile.role;node.append(role)}
 }
 function createCommentForm(){
  const form=document.createElement('div');form.className='comment-form';
- const name=document.createElement('input');name.className='comment-author-input';name.maxLength=48;
- name.value=hasActiveMembership()?currentMemberName():'Гость';name.readOnly=true;name.setAttribute('aria-label','Имя участника');
- const input=document.createElement('input');input.className='comment-text-input';input.maxLength=500;
- input.placeholder=hasActiveMembership()?'Написать комментарий...':'Вступи, чтобы комментировать';
- const btn=document.createElement('button');btn.type='button';btn.className='comment-send';btn.textContent='Ответить';
- form.append(name,input,btn);return form;
+ const name=document.createElement('input');name.className='comment-author-input';name.maxLength=48;name.value=hasActiveMembership()?currentMemberName():'Гость';name.readOnly=true;name.setAttribute('aria-label','Имя участника');
+ const input=document.createElement('input');input.className='comment-text-input';input.maxLength=500;input.placeholder=hasActiveMembership()?'Написать комментарий...':'Вступи, чтобы комментировать';
+ const picker=createCommentAttachmentPicker();const btn=document.createElement('button');btn.type='button';btn.className='comment-send';btn.textContent='Ответить';
+ form.append(name,input,picker.box,btn);form._mediaInput=picker.input;form._mediaStatus=picker.status;return form;
 }
 async function addComment(post,input){
  if(!requireMembershipForInteraction())return;
- const value=input.value.trim();if(!value)return;
- const token=currentProfileToken();
+ const value=input.value.trim(),form=input.closest('.comment-form'),files=selectedMediaFiles(form?form._mediaInput:null);
+ if(!value&&!files.length)return;
+ const token=currentProfileToken(),button=form?.querySelector('.comment-send');if(button){button.disabled=true;button.textContent='Загружаем…'}
  try{
-  const response=await fetch('/api/posts/comment',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token,postId:post.dataset.postId,body:value})});
+  const mediaIds=await uploadMediaFiles(files);
+  const response=await fetch('/api/posts/comment',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token,postId:post.dataset.postId,body:value||' ',mediaIds})});
   const data=await response.json();
   if(response.status===401){clearLocalMembership();openJoinModal();$('#joinStatus').textContent='Сессия закончилась. Вступи в сообщество снова, чтобы комментировать.';return}
-  if(!response.ok)throw new Error(data.error||'Не удалось сохранить комментарий.');
-  await loadPosts();
+  if(!response.ok)throw new Error(data.error||'Не удалось сохранить комментарий.');await loadPosts();
  }catch(error){alert(error.message||'Не удалось сохранить комментарий.')}
+ finally{if(button){button.disabled=false;button.textContent='Ответить'}}
+}
+async function submitCommentReply(comment,input,button){
+ if(!requireMembershipForInteraction())return;const body=input.value.trim();if(!body)return;
+ const token=currentProfileToken();button.disabled=true;button.textContent='Отправляем…';
+ try{
+  const response=await fetch('/api/posts/comment/reply',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token,commentId:comment.dataset.commentId,body})});
+  const data=await response.json();if(response.status===401){clearLocalMembership();openJoinModal();return}
+  if(!response.ok)throw new Error(data.error||'Не удалось сохранить ответ.');await loadPosts();
+ }catch(error){alert(error.message||'Не удалось сохранить ответ.')}
+ finally{button.disabled=false;button.textContent='Ответить'}
 }
 async function togglePostLike(button){
- if(!requireMembershipForInteraction())return;
- const post=button.closest('.post');if(!post?.dataset.postId)return;
+ if(!requireMembershipForInteraction())return;const post=button.closest('.post');if(!post?.dataset.postId)return;
  const token=currentProfileToken();button.disabled=true;
  try{
   const response=await fetch('/api/posts/like',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token,postId:post.dataset.postId})});
-  const data=await response.json();
-  if(response.status===401){clearLocalMembership();openJoinModal();$('#joinStatus').textContent='Сессия закончилась. Вступи в сообщество снова, чтобы ставить лайки.';return}
-  if(!response.ok)throw new Error(data.error||'Не удалось поставить лайк.');
-  button.dataset.liked=data.liked?'1':'0';button.dataset.likes=String(data.likesCount||0);button.classList.toggle('liked',!!data.liked);
-  button.innerHTML=(data.liked?'♥ ':'♡ ')+'<span>'+String(data.likesCount||0)+'</span>';
- }catch(error){alert(error.message||'Не удалось поставить лайк.')}
- finally{button.disabled=false}
+  const data=await response.json();if(response.status===401){clearLocalMembership();openJoinModal();$('#joinStatus').textContent='Сессия закончилась. Вступи в сообщество снова, чтобы ставить лайки.';return}
+  if(!response.ok)throw new Error(data.error||'Не удалось поставить лайк.');button.textContent=(data.liked?'♥ ':'♡ ')+(data.likesCount||0);button.classList.toggle('liked',!!data.liked);
+ }catch(error){alert(error.message||'Не удалось поставить лайк.')}finally{button.disabled=false}
+}
+async function toggleCommentLike(button){
+ if(!requireMembershipForInteraction())return;const token=currentProfileToken();button.disabled=true;
+ try{
+  const response=await fetch('/api/posts/comment/like',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token,commentId:button.dataset.commentId})});
+  const data=await response.json();if(response.status===401){clearLocalMembership();openJoinModal();return}
+  if(!response.ok)throw new Error(data.error||'Не удалось поставить лайк комментарию.');button.textContent=(data.liked?'♥ ':'♡ ')+(data.likesCount||0);button.classList.toggle('liked',!!data.liked);
+ }catch(error){alert(error.message||'Не удалось поставить лайк комментарию.')}finally{button.disabled=false}
+}
+async function toggleReplyLike(button){
+ if(!requireMembershipForInteraction())return;const token=currentProfileToken();button.disabled=true;
+ try{
+  const response=await fetch('/api/posts/reply/like',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token,replyId:button.dataset.replyId})});
+  const data=await response.json();if(response.status===401){clearLocalMembership();openJoinModal();return}
+  if(!response.ok)throw new Error(data.error||'Не удалось поставить лайк ответу.');button.textContent=(data.liked?'♥ ':'♡ ')+(data.likesCount||0);button.classList.toggle('liked',!!data.liked);
+ }catch(error){alert(error.message||'Не удалось поставить лайк ответу.')}finally{button.disabled=false}
 }
 document.addEventListener('click',e=>{
- const like=e.target.closest('.like-btn');
- if(like){e.preventDefault();togglePostLike(like);return}
- const toggle=e.target.closest('.comment-toggle');
- if(toggle){const comments=toggle.closest('.post')?.querySelector('.comments');if(comments)comments.hidden=!comments.hidden;return}
+ const like=e.target.closest('.like-btn');if(like){e.preventDefault();togglePostLike(like);return}
+ const cLike=e.target.closest('.comment-like-btn');if(cLike){e.preventDefault();toggleCommentLike(cLike);return}
+ const rLike=e.target.closest('.reply-like-btn');if(rLike){e.preventDefault();toggleReplyLike(rLike);return}
+ const replyToggle=e.target.closest('.comment-reply-toggle');
+ if(replyToggle){if(!requireMembershipForInteraction())return;const comment=replyToggle.closest('.comment'),form=comment?.querySelector('.reply-form');if(form){form.hidden=!form.hidden;if(!form.hidden)form.querySelector('input')?.focus()}return}
+ const replySend=e.target.closest('.comment-reply-send');
+ if(replySend){if(!requireMembershipForInteraction())return;const comment=replySend.closest('.comment'),input=replySend.parentElement.querySelector('.reply-text-input');if(comment&&input)submitCommentReply(comment,input,replySend);return}
+ const toggle=e.target.closest('.comment-toggle');if(toggle){const comments=toggle.closest('.post')?.querySelector('.comments');if(comments)comments.hidden=!comments.hidden;return}
  const send=e.target.closest('.comment-send');
- if(send){
-  if(!requireMembershipForInteraction())return;
-  const post=send.closest('.post');const input=send.parentElement.querySelector('.comment-text-input');
-  if(post&&input)addComment(post,input);
- }
+ if(send){if(!requireMembershipForInteraction())return;const post=send.closest('.post'),input=send.parentElement.querySelector('.comment-text-input');if(post&&input)addComment(post,input)}
 });
-document.addEventListener('focusin',e=>{
- if(e.target.matches('.comment-text-input')&&!hasActiveMembership()){
-  e.target.blur();requireMembershipForInteraction();
- }
-});
+document.addEventListener('focusin',e=>{if(e.target.matches('.comment-text-input,.reply-text-input')&&!hasActiveMembership()){e.target.blur();requireMembershipForInteraction()}});
 document.addEventListener('keydown',e=>{
- if(e.key==='Enter'&&e.target.matches('.comment-text-input')){
-  e.preventDefault();if(!requireMembershipForInteraction())return;
-  const post=e.target.closest('.post');if(post)addComment(post,e.target);
- }
+ if(e.key==='Enter'&&e.target.matches('.comment-text-input')){e.preventDefault();if(!requireMembershipForInteraction())return;const post=e.target.closest('.post');if(post)addComment(post,e.target)}
+ if(e.key==='Enter'&&e.target.matches('.reply-text-input')){e.preventDefault();if(!requireMembershipForInteraction())return;const comment=e.target.closest('.comment'),button=e.target.closest('.reply-form')?.querySelector('.comment-reply-send');if(comment&&button)submitCommentReply(comment,e.target,button)}
 });
 
 async function loadStats(){
@@ -844,18 +965,19 @@ async function loadStats(){
 }
 $('#publish').onclick=async()=>{
  if(!currentMemberIsAdmin)return;
- const button=$('#publish'),message=$('#message').value.trim();
+ const button=$('#publish'),message=$('#message').value.trim(),files=selectedMediaFiles($('#postMedia'));
  const kind=$('#postType').value==='idea'?'ideas':'entries';
- if(!message){alert('Напиши хоть пару слов. Стена пока не телепатическая.');return}
- button.disabled=true;button.textContent='Публикуем…';
+ if(!message&&!files.length){alert('Напиши текст или прикрепи файл.');return}
+ button.disabled=true;button.textContent='Загружаем…';
  try{
+  const mediaIds=await uploadMediaFiles(files);
   let token='';try{token=localStorage.getItem('zb_admin_token')||''}catch(e){}
-  const response=await fetch('/api/posts/create',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token,kind,message})});
+  const response=await fetch('/api/posts/create',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({token,kind,message,mediaIds})});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Не удалось сохранить публикацию.');
   $('#entries').textContent=String(data.stats?.entries??$('#entries').textContent);
   $('#ideas').textContent=String(data.stats?.ideas??$('#ideas').textContent);
-  $('#modal').classList.remove('open');$('#message').value='';
+  $('#modal').classList.remove('open');$('#message').value='';$('#postMedia').value='';$('#postMediaList').textContent='Можно добавить до 3 файлов, каждый до 8 МБ.';
   await loadPosts();
  }catch(error){alert(error.message||'Не удалось опубликовать запись.')}
  finally{button.disabled=false;button.textContent='Опубликовать'}
