@@ -225,6 +225,8 @@ async function getCommunityAlbums(env, memberId = null) {
   };
 }
 
+const ALBUM_UPLOAD_CHUNK_SIZE = 900 * 1024;
+const MAX_ALBUM_UPLOAD_BYTES = 100 * 1024 * 1024;
 const MAX_MEDIA_BYTES = 8 * 1024 * 1024;
 const MAX_MEDIA_PER_ITEM = 3;
 const MEDIA_CHUNK_CHARS = 1200000;
@@ -721,9 +723,9 @@ export default {
       const fileName = cleanFileName(payload?.fileName);
       const mimeType = typeof payload?.mimeType === "string" ? payload.mimeType.toLowerCase() : "";
       const sizeBytes = Number(payload?.sizeBytes);
-      const chunkSize = 900 * 1024;
+      const chunkSize = ALBUM_UPLOAD_CHUNK_SIZE;
       if (!ALLOWED_MEDIA_TYPES.has(mimeType)) return json({ error: "Формат файла не поддерживается. Используй JPG, PNG, GIF, WebP, MP4, WebM, MOV, MP3, WAV, OGG, AAC или FLAC." }, 400);
-      if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > 100 * 1024 * 1024) return json({ error: "Файл должен быть не больше 100 МБ." }, 400);
+      if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > MAX_ALBUM_UPLOAD_BYTES) return json({ error: "Файл должен быть не больше 100 МБ." }, 400);
       const expectedChunks = Math.ceil(sizeBytes / chunkSize);
       const caption = typeof payload?.caption === "string" ? payload.caption.trim().slice(0, 120) : "";
       const authorName = typeof payload?.authorName === "string" && payload.authorName.trim()
@@ -808,13 +810,19 @@ export default {
           Number(chunks?.max_index) !== Number(upload.expected_chunks) - 1) {
         return json({ error: "Не все части файла загружены. Повтори загрузку." }, 400);
       }
-      const finalChunk = await env.DB.prepare("SELECT data FROM media_file_chunks WHERE media_id = ? AND chunk_index = ?").bind(mediaId, Number(upload.expected_chunks) - 1).first();
+      const finalChunk = await env.DB.prepare(
+        "SELECT data FROM media_file_chunks WHERE media_id = ? AND chunk_index = ?"
+      ).bind(mediaId, Number(upload.expected_chunks) - 1).first();
       const encodedLength = Number(chunks.encoded_length || 0);
       const padding = finalChunk?.data?.endsWith("==") ? 2 : finalChunk?.data?.endsWith("=") ? 1 : 0;
       const decodedLength = Math.floor(encodedLength * 3 / 4) - padding;
-      if (decodedLength !== Number(file.size_bytes)) return json({ error: "Размер сохранённого файла не совпадает с исходным." }, 400);
+      if (decodedLength !== Number(file.size_bytes)) {
+        return json({ error: "Размер сохранённого файла не совпадает с исходным." }, 400);
+      }
       if (upload.source_local_id) {
-        const existing = await env.DB.prepare("SELECT id FROM album_items WHERE album_id = ? AND source_local_id = ?").bind(upload.album_id, upload.source_local_id).first();
+        const existing = await env.DB.prepare(
+          "SELECT id FROM album_items WHERE album_id = ? AND source_local_id = ?"
+        ).bind(upload.album_id, upload.source_local_id).first();
         if (existing) {
           await env.DB.batch([
             env.DB.prepare("DELETE FROM album_upload_sessions WHERE id = ?").bind(mediaId),
@@ -826,41 +834,49 @@ export default {
       }
       let legacyComments = [];
       try { legacyComments = JSON.parse(upload.legacy_comments_json || "[]"); } catch { legacyComments = []; }
+      const itemId = crypto.randomUUID();
       const statements = [
         env.DB.prepare(
           "INSERT INTO album_items (id, album_id, media_id, caption, author_name, created_at, likes_count, source_local_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-        ).bind(crypto.randomUUID(), upload.album_id, mediaId, upload.caption, upload.author_name, upload.created_at, Number(upload.likes_count || 0), upload.source_local_id)
+        ).bind(itemId, upload.album_id, mediaId, upload.caption, upload.author_name, upload.created_at, Number(upload.likes_count || 0), upload.source_local_id)
       ];
       legacyComments.forEach(comment => {
         const parsed = comment.at ? Date.parse(comment.at) : NaN;
         const commentDate = Number.isFinite(parsed) ? new Date(parsed).toISOString() : upload.created_at;
         statements.push(env.DB.prepare(
           "INSERT INTO album_item_comments (id, item_id, author_id, author_name, body, created_at) VALUES (?, ?, ?, ?, ?, ?)"
-        ).bind(crypto.randomUUID(), (null), admin.id, comment.author || "Участник", comment.body, commentDate));
+        ).bind(crypto.randomUUID(), itemId, admin.id, comment.author || "Участник", comment.body, commentDate));
       });
+      statements.push(env.DB.prepare("DELETE FROM album_upload_sessions WHERE id = ?").bind(mediaId));
       try {
-        const insertedItemId = await env.DB.prepare("SELECT id FROM album_items WHERE media_id = ?").bind(mediaId).first();
-        if (!insertedItemId) {
-          const itemId = crypto.randomUUID();
-          statements[0] = env.DB.prepare(
-            "INSERT INTO album_items (id, album_id, media_id, caption, author_name, created_at, likes_count, source_local_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-          ).bind(itemId, upload.album_id, mediaId, upload.caption, upload.author_name, upload.created_at, Number(upload.likes_count || 0), upload.source_local_id);
-          for (let index = 1; index < statements.length; index++) {
-            const comment = legacyComments[index - 1];
-            const parsed = comment?.at ? Date.parse(comment.at) : NaN;
-            const commentDate = Number.isFinite(parsed) ? new Date(parsed).toISOString() : upload.created_at;
-            statements[index] = env.DB.prepare(
-              "INSERT INTO album_item_comments (id, item_id, author_id, author_name, body, created_at) VALUES (?, ?, ?, ?, ?, ?)"
-            ).bind(crypto.randomUUID(), itemId, admin.id, comment.author || "Участник", comment.body, commentDate);
-          }
-          statements.push(env.DB.prepare("DELETE FROM album_upload_sessions WHERE id = ?").bind(mediaId));
-          await env.DB.batch(statements);
-          return json({ success: true, itemId, mediaId });
-        }
-        await env.DB.prepare("DELETE FROM album_upload_sessions WHERE id = ?").bind(mediaId).run();
-        return json({ success: true, itemId: insertedItemId.id, mediaId, duplicate: true });
+        await env.DB.batch(statements);
+        return json({ success: true, itemId, mediaId });
       } catch {
         return json({ error: "Не удалось завершить загрузку или сохранить запись в альбоме." }, 500);
+      }
+    }
+
+    if (url.pathname === "/api/albums/upload/cancel") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные отмены загрузки." }, 400); }
+      const admin = await verifyAdminToken(env, payload?.token);
+      if (!admin) return json({ error: "Отменять загрузку могут только администраторы." }, 403);
+      const mediaId = typeof payload?.mediaId === "string" ? payload.mediaId : "";
+      const upload = await env.DB.prepare(
+        "SELECT id FROM album_upload_sessions WHERE id = ? AND uploader_id = ?"
+      ).bind(mediaId, admin.id).first();
+      if (!upload) return json({ success: true, deleted: false });
+      try {
+        await env.DB.batch([
+          env.DB.prepare("DELETE FROM album_upload_sessions WHERE id = ?").bind(mediaId),
+          env.DB.prepare("DELETE FROM media_file_chunks WHERE media_id = ?").bind(mediaId),
+          env.DB.prepare("DELETE FROM media_files WHERE id = ? AND uploader_id = ?").bind(mediaId, admin.id)
+        ]);
+        return json({ success: true, deleted: true });
+      } catch {
+        return json({ error: "Не удалось отменить незавершённую загрузку." }, 500);
       }
     }
 
@@ -937,6 +953,23 @@ export default {
         return json({ success: true, comment: { id, author: member.name, body, at: createdAt } }, 201);
       } catch {
         return json({ error: "Не удалось сохранить комментарий." }, 500);
+      }
+    }
+
+    if (url.pathname === "/api/albums/item/comment/delete") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные удаления комментария." }, 400); }
+      const admin = await verifyAdminToken(env, payload?.token);
+      if (!admin) return json({ error: "Удалять комментарии могут только администраторы." }, 403);
+      const commentId = typeof payload?.commentId === "string" ? payload.commentId : "";
+      if (!commentId || commentId.length > 100) return json({ error: "Комментарий не найден." }, 400);
+      try {
+        const result = await env.DB.prepare("DELETE FROM album_item_comments WHERE id = ?").bind(commentId).run();
+        return json({ success: true, deleted: Number(result.meta?.changes || 0) > 0 });
+      } catch {
+        return json({ error: "Не удалось удалить комментарий." }, 500);
       }
     }
 
