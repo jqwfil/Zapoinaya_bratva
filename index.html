@@ -20,6 +20,25 @@ a{color:#42648b;text-decoration:none}.top{height:48px;background:#507299;color:#
 .quote{background:#f4f6f8;border-left:3px solid #6387ad;padding:12px;color:#687582;font-style:italic;line-height:1.5}
 footer{text-align:center;color:#9aa2ab;font-size:11px;padding:22px 0 35px}
 .modal{display:none;position:fixed;inset:0;background:#18233088;z-index:5;align-items:center;justify-content:center;padding:18px}.modal.open{display:flex}.dialog{width:min(440px,100%);background:#fff;border-radius:5px;padding:20px;box-shadow:0 10px 40px #0003}.dialog h3{margin:0 0 15px;color:#2b587a}.dialog input,.dialog textarea{width:100%;padding:10px;border:1px solid #d3d9de;border-radius:3px;margin:6px 0 12px;font:13px Arial}.dialog textarea{min-height:90px}.btn{background:#6387ad;border:0;color:#fff;border-radius:3px;padding:9px 14px;cursor:pointer}.mutedbtn{background:#e8edf2;color:#536b84}
+body.registration-required{overflow:hidden}
+.join-dialog{width:min(460px,100%);padding:26px}
+.join-emblem{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;margin:0 auto 12px;background:#e8eef5;font-size:27px}
+.join-dialog h3{text-align:center;margin:0 0 7px;font-size:21px}
+.join-intro{text-align:center;color:#7c8792;font-size:13px;line-height:1.5;margin:0 0 18px}
+.join-avatar-picker{display:flex;align-items:center;gap:14px;margin:8px 0 12px}
+.join-avatar-preview{width:82px;height:82px;flex:none;border-radius:50%;background:#e8eef5;border:3px solid #fff;box-shadow:0 0 0 1px #ccd6e0;display:grid;place-items:center;overflow:hidden;font-size:32px;color:#6387ad}
+.join-avatar-preview img{width:100%;height:100%;object-fit:cover}
+.join-avatar-controls{min-width:0;flex:1}
+.join-avatar-controls input{font-size:11px;padding:7px;margin:0 0 5px}
+.join-avatar-controls .member-summary{margin:0}
+.join-status{min-height:20px;margin:8px 0 14px}
+.join-submit{width:100%;padding:12px;font-size:14px;font-weight:700}
+body.dark .join-dialog{background:#242d38;color:#e4ebf3}
+body.dark .join-dialog h3{color:#d9e7f5}
+body.dark .join-intro{color:#a7b3c0}
+body.dark .join-emblem,body.dark .join-avatar-preview{background:#354457;color:#d9e7f5}
+body.dark .join-avatar-preview{border-color:#242d38;box-shadow:0 0 0 1px #52647a}
+
 @media(max-width:720px){.grid{grid-template-columns:1fr}.cover{height:185px}.cover-stamp{display:none}.community{padding:13px}.community h2{font-size:17px}.join{padding:8px 10px}.photo{height:105px}.topright{display:none}.search{width:min(50vw,230px)}}
 
 
@@ -207,15 +226,22 @@ body.dark .album-delete{background:#39272d;border-color:#65404a;color:#ffabb5}
 </div>
 <div class="modal" id="modal"><div class="dialog"><h3>Новая запись</h3><label>Как тебя зовут?</label><input id="author" placeholder="Твой ник"><label>Что происходит?</label><textarea id="message" placeholder="Расскажи всем..."></textarea><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn mutedbtn" id="cancel">Отмена</button><button class="btn" id="publish">Опубликовать</button></div></div></div>
 <div class="modal" id="joinModal" role="dialog" aria-modal="true" aria-labelledby="joinTitle">
-<div class="dialog">
-<h3 id="joinTitle">Вступить в «Запойную братву»</h3>
+<div class="dialog join-dialog">
+<div class="join-emblem">🍺</div>
+<h3 id="joinTitle">Сначала познакомимся!</h3>
+<p class="join-intro">Добро пожаловать в «Запойную братву». Придумай себе имя и выбери аватар.</p>
 <label for="memberName">Твоё имя или ник</label>
 <input id="memberName" type="text" maxlength="28" autocomplete="nickname" placeholder="Например: Тэй">
-<div class="member-summary" id="joinStatus">Имя будет видно в списке участников сообщества.</div>
-<div style="display:flex;justify-content:flex-end;gap:8px">
-<button type="button" class="btn mutedbtn" id="joinCancel">Отмена</button>
-<button type="button" class="btn" id="joinSubmit">Вступить</button>
+<label for="memberAvatar">Твой аватар</label>
+<div class="join-avatar-picker">
+<div class="join-avatar-preview" id="avatarPreview">🙂</div>
+<div class="join-avatar-controls">
+<input id="memberAvatar" type="file" accept="image/jpeg,image/png,image/webp">
+<div class="member-summary" id="avatarNote">JPG, PNG или WebP. Картинка автоматически уменьшится.</div>
 </div>
+</div>
+<div class="member-summary join-status" id="joinStatus">Имя будет видно всем участникам сообщества. Аватар можно не добавлять.</div>
+<button type="button" class="btn join-submit" id="joinSubmit">Вступить и открыть сайт</button>
 </div></div>
 <script>
 (function(){
@@ -253,6 +279,7 @@ function applyAuthorIdentity(top,author){
  top.append(avatar,authorWrap);
 }
 
+let selectedMemberAvatarFile=null;
 function refreshJoinButton(){
  let saved='';try{saved=localStorage.getItem('zb_member_name')||''}catch(e){}
  $('#join').textContent=saved?'✓ Вы участник':'＋ Подписаться';
@@ -260,11 +287,58 @@ function refreshJoinButton(){
 }
 function openJoinModal(){
  let saved='';try{saved=localStorage.getItem('zb_member_name')||''}catch(e){}
- $('#memberName').value=saved;
- $('#joinStatus').textContent=saved?'На этом устройстве уже записано имя: '+saved+'.':'Имя будет видно в общем списке участников.';
+ if(saved){
+  $('#joinStatus').textContent='Ты уже записан в сообществе как '+saved+'.';
+  $('#joinModal').classList.add('open');
+  $('#memberName').value=saved;
+  $('#memberName').focus();
+  return;
+ }
+ $('#memberName').value='';
+ $('#memberAvatar').value='';
+ selectedMemberAvatarFile=null;
+ $('#avatarPreview').textContent='🙂';
+ $('#avatarNote').textContent='JPG, PNG или WebP. Картинка автоматически уменьшится.';
+ $('#joinStatus').textContent='Имя будет видно всем участникам сообщества. Аватар можно не добавлять.';
  $('#joinModal').classList.add('open');
+ document.body.classList.add('registration-required');
  $('#memberName').focus();
 }
+function closeJoinModal(){
+ $('#joinModal').classList.remove('open');
+ document.body.classList.remove('registration-required');
+}
+async function prepareMemberAvatar(file){
+ if(!file)return null;
+ if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw new Error('Выбери изображение JPG, PNG или WebP.');
+ if(file.size>10*1024*1024)throw new Error('Исходное изображение больше 10 МБ.');
+ let bitmap;
+ try{bitmap=await createImageBitmap(file)}catch(e){throw new Error('Не удалось прочитать изображение. Попробуй другой файл.')}
+ const max=240,scale=Math.min(1,max/Math.max(bitmap.width,bitmap.height));
+ const canvas=document.createElement('canvas');
+ canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+ canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+ const ctx=canvas.getContext('2d');
+ ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+ bitmap.close?.();
+ const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Не удалось обработать аватар.')),'image/jpeg',0.78));
+ if(blob.size>90000)throw new Error('Не удалось уменьшить изображение до нужного размера. Выбери другую картинку.');
+ return await new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=()=>resolve(reader.result);
+  reader.onerror=()=>reject(new Error('Не удалось подготовить аватар.'));
+  reader.readAsDataURL(blob);
+ });
+}
+$('#memberAvatar').addEventListener('change',()=>{
+ const file=$('#memberAvatar').files?.[0]||null;
+ selectedMemberAvatarFile=file;
+ if(!file){$('#avatarPreview').textContent='🙂';$('#avatarNote').textContent='Аватар не выбран. Можно вступить без него.';return}
+ const url=URL.createObjectURL(file);
+ $('#avatarPreview').textContent='';
+ const img=document.createElement('img');img.src=url;img.alt='Предпросмотр аватара';$('#avatarPreview').append(img);
+ $('#avatarNote').textContent=file.name+' · '+Math.max(1,Math.round(file.size/1024))+' КБ';
+});
 function renderMembers(data){
  const members=Array.isArray(data.members)?data.members:[];
  const admins=members.filter(member=>member.isAdmin===true);
@@ -313,25 +387,35 @@ async function loadMembers(){
 async function registerMember(){
  const input=$('#memberName'),button=$('#joinSubmit'),name=input.value.trim().replace(/\s+/g,' ');
  if(!name){$('#joinStatus').textContent='Сначала введи имя или ник.';input.focus();return}
- button.disabled=true;button.textContent='Добавляем…';$('#joinStatus').textContent='Записываем тебя в список участников…';
+ button.disabled=true;button.textContent='Создаём профиль…';
  try{
-  const response=await fetch('/api/members',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({name})});
+  const avatar=await prepareMemberAvatar(selectedMemberAvatarFile);
+  $('#joinStatus').textContent='Сохраняем профиль в общей базе…';
+  const response=await fetch('/api/members',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({name,avatar})});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Не удалось вступить в сообщество.');
-  try{localStorage.setItem('zb_member_name',data.member.name)}catch(e){}
+  try{
+   localStorage.setItem('zb_member_name',data.member.name);
+   localStorage.setItem('zb_member_id',data.member.id);
+  }catch(e){}
   refreshJoinButton();
-  $('#joinModal').classList.remove('open');
+  closeJoinModal();
   await loadMembers();
  }catch(error){$('#joinStatus').textContent=error.message||'Ошибка соединения.'}
- finally{button.disabled=false;button.textContent='Вступить'}
+ finally{button.disabled=false;button.textContent='Вступить и открыть сайт'}
 }
-$('#join').onclick=openJoinModal;
+$('#join').onclick=()=>{
+ let saved='';try{saved=localStorage.getItem('zb_member_name')||''}catch(e){}
+ if(saved){alert('Ты уже участник сообщества: '+saved);return}
+ openJoinModal();
+};
 $('#joinPanel').onclick=openJoinModal;
-$('#joinCancel').onclick=()=>$('#joinModal').classList.remove('open');
 $('#joinSubmit').onclick=registerMember;
 $('#memberName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();registerMember()}});
 refreshJoinButton();
 loadMembers();
+let rememberedMember='';try{rememberedMember=localStorage.getItem('zb_member_name')||''}catch(e){}
+if(!rememberedMember)openJoinModal();
 
 $('#newPost').onclick=()=>$('#modal').classList.add('open');$('#cancel').onclick=()=>$('#modal').classList.remove('open');
 
