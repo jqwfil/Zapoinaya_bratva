@@ -239,6 +239,26 @@ body.dark .comment-reply::before{border-color:#405164}
 body.dark .comment-reply-line strong{color:#b9d1e8}
 body.dark .comment-reply-line span,body.dark .comment-body{color:#cbd5df}
 body.dark .reply-form input{background:#1d2630;color:#e4ebf3;border-color:#4b5a69}
+
+/* Profile avatar editing */
+.member-avatar-edit{display:inline-block;margin-top:5px;padding:4px 7px;border:1px solid #d5e0eb;border-radius:3px;background:#f5f8fb;color:#4276a8;font:11px Arial;cursor:pointer}
+.member-avatar-edit:hover{background:#eaf1f8}
+body.dark .member-avatar-edit{background:#303d4b;border-color:#48596a;color:#c5d5e5}
+body.dark .member-avatar-edit:hover{background:#3a4b5e}
+/* Full-size media viewer */
+.media-viewer[hidden]{display:none}
+.media-viewer{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;padding:56px 18px 22px;background:rgba(5,9,14,.94);box-sizing:border-box}
+.media-viewer-close{position:absolute;top:14px;right:18px;width:42px;height:42px;border:1px solid #ffffff44;border-radius:50%;background:#202a35;color:#fff;font-size:28px;line-height:1;cursor:pointer}
+.media-viewer-stage{display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;width:100%;height:100%;overflow:hidden}
+.media-viewer-image,.media-viewer-video{display:block;max-width:96vw;max-height:calc(100vh - 125px);width:auto;height:auto;object-fit:contain;border-radius:4px;background:#090c10}
+.media-viewer-audio{width:min(720px,92vw);max-width:100%}
+.media-viewer-caption{max-width:90vw;color:#e6edf5;font-size:12px;text-align:center;overflow-wrap:anywhere}
+.media-openable{cursor:zoom-in}
+.media-openable:focus-visible{outline:2px solid #84b5e6;outline-offset:3px}
+.media-viewer-trigger{display:inline-block;margin:5px 0 2px;padding:5px 8px;border:1px solid #d6dfe8;border-radius:3px;background:#f6f8fa;color:#42648b;font:11px Arial;cursor:pointer}
+.media-viewer-trigger:hover{background:#eaf1f8}
+body.dark .media-viewer-trigger{background:#303d4b;border-color:#48596a;color:#c5d5e5}
+@media(max-width:600px){.media-viewer{padding:58px 8px 18px}.media-viewer-image,.media-viewer-video{max-width:98vw;max-height:calc(100vh - 120px)}}
 </style></head>
 <body>
 <div class="top"><div class="topin"><div class="vkmark">vk</div><input class="search" placeholder="Поиск по сайту"><div class="topright">сообщество друзей · 2017</div><button type="button" class="theme-toggle" id="themeToggle" aria-label="Переключить тему" title="Переключить тему">🌙 Тёмная тема</button></div></div>
@@ -331,6 +351,11 @@ body.dark .reply-form input{background:#1d2630;color:#e4ebf3;border-color:#4b5a6
 <button type="button" class="btn join-submit" id="joinSubmit">Вступить и открыть сайт</button>
 <button type="button" class="btn mutedbtn join-later" id="joinLater">Пока просто смотреть анонимно</button>
 </div></div>
+<div id="mediaViewer" class="media-viewer" hidden role="dialog" aria-modal="true" aria-label="Просмотр медиа">
+<button type="button" class="media-viewer-close" id="mediaViewerClose" aria-label="Закрыть просмотр">×</button>
+<div class="media-viewer-stage" id="mediaViewerStage"></div>
+<div class="media-viewer-caption" id="mediaViewerCaption"></div>
+</div>
 <script>
 (function(){
  const button=document.getElementById('themeToggle');
@@ -349,6 +374,52 @@ body.dark .reply-form input{background:#1d2630;color:#e4ebf3;border-color:#4b5a6
  });
 })();
 const $=s=>document.querySelector(s);let count=0;
+let mediaViewerFocusReturn=null;
+function openMediaViewer(url,mimeType,title){
+ const viewer=$('#mediaViewer'),stage=$('#mediaViewerStage'),caption=$('#mediaViewerCaption');
+ if(!viewer||!stage||!url)return;
+ mediaViewerFocusReturn=document.activeElement;
+ stage.textContent='';
+ const type=String(mimeType||'').toLowerCase();
+ let media;
+ if(type.startsWith('image/')){
+  media=document.createElement('img');media.className='media-viewer-image';media.alt=title||'Изображение';
+ }else if(type.startsWith('video/')){
+  media=document.createElement('video');media.className='media-viewer-video';media.controls=true;media.autoplay=true;media.playsInline=true;
+ }else if(type.startsWith('audio/')){
+  media=document.createElement('audio');media.className='media-viewer-audio';media.controls=true;media.autoplay=true;
+ }else{
+  media=document.createElement('a');media.href=url;media.target='_blank';media.rel='noopener noreferrer';media.textContent='Открыть файл в новой вкладке';media.style.color='#dce8f4';
+ }
+ if(media.tagName!=='A'){media.src=url;media.addEventListener('error',()=>{caption.textContent='Не удалось открыть этот файл.'},{once:true})}
+ stage.append(media);
+ caption.textContent=title||'';
+ viewer.hidden=false;document.body.classList.add('media-viewer-open');
+ $('#mediaViewerClose').focus();
+}
+function closeMediaViewer(){
+ const viewer=$('#mediaViewer'),stage=$('#mediaViewerStage');
+ if(!viewer||viewer.hidden)return;
+ stage.querySelectorAll('video,audio').forEach(media=>{try{media.pause();media.removeAttribute('src');media.load()}catch(e){}});
+ stage.textContent='';viewer.hidden=true;document.body.classList.remove('media-viewer-open');
+ if(mediaViewerFocusReturn&&mediaViewerFocusReturn.isConnected)mediaViewerFocusReturn.focus();
+ mediaViewerFocusReturn=null;
+}
+function addMediaViewerButton(container,url,mimeType,title,preview){
+ const type=String(mimeType||'').toLowerCase();
+ if(preview&&type.startsWith('image/')){
+  preview.classList.add('media-openable');preview.tabIndex=0;preview.setAttribute('role','button');preview.setAttribute('aria-label','Открыть изображение крупно');
+  preview.addEventListener('click',()=>openMediaViewer(url,type,title));
+  preview.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openMediaViewer(url,type,title)}});
+ }
+ if(!type.startsWith('image/')&&!type.startsWith('video/')&&!type.startsWith('audio/'))return;
+ const button=document.createElement('button');button.type='button';button.className='media-viewer-trigger';button.textContent='⤢ Открыть крупно';
+ button.addEventListener('click',()=>openMediaViewer(url,type,title));
+ container.append(button);
+}
+$('#mediaViewerClose').addEventListener('click',closeMediaViewer);
+$('#mediaViewer').addEventListener('click',event=>{if(event.target===$('#mediaViewer'))closeMediaViewer()});
+document.addEventListener('keydown',event=>{if(event.key==='Escape')closeMediaViewer()});
 let currentMemberIsAdmin=false;
 let currentMemberIsOwner=false;
 function currentMemberName(){
