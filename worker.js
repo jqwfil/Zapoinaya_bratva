@@ -464,6 +464,9 @@ export default {
 
       const nameKey = normalizeAdminName(name);
       const oldName = member.name;
+      if (nameKey === "готтэй ненормисов" && member.id !== "admin-gotteya") {
+        return json({ error: "Этот ник зарезервирован за владельцем сообщества." }, 409);
+      }
       try {
         const existingMember = await env.DB.prepare(
           "SELECT id FROM members WHERE name_key = ? AND id <> ? LIMIT 1"
