@@ -1066,6 +1066,14 @@ function openAdminProfile(profile){
   remove.addEventListener('click',async()=>{tgInput.value='';await saveAdminProfileChanges(profile,aboutInput,tgInput,save,remove,status)});
   actions.append(save,remove);editor.append(avatarActions,avatarHint,avatarStatus,aboutLabel,aboutInput,count,tgLabel,tgInput,actions,status);
   }else{
+   const aboutLabel=document.createElement('label');aboutLabel.textContent='О себе';
+   const aboutInput=document.createElement('textarea');aboutInput.maxLength=500;aboutInput.placeholder='Расскажи немного о себе…';aboutInput.value=profile.bio||'';
+   const aboutCount=document.createElement('div');aboutCount.className='admin-profile-status';aboutCount.textContent=aboutInput.value.length+'/500 символов';
+   aboutInput.addEventListener('input',()=>{aboutCount.textContent=aboutInput.value.length+'/500 символов'});
+   const aboutHint=document.createElement('div');aboutHint.className='admin-profile-status';aboutHint.textContent='Этот текст будет виден всем, кто откроет твой мини-профиль.';
+   const aboutSave=document.createElement('button');aboutSave.type='button';aboutSave.className='admin-profile-save';aboutSave.textContent='Сохранить «О себе»';
+   const aboutStatus=document.createElement('div');aboutStatus.className='admin-profile-status';aboutStatus.setAttribute('role','status');
+   aboutSave.addEventListener('click',()=>saveOwnMemberBio(profile,aboutInput,aboutSave,aboutStatus));
    const tgLabel=document.createElement('label');tgLabel.textContent='Ссылка на Telegram-канал';
    const tgInput=document.createElement('input');tgInput.type='url';tgInput.maxLength=300;tgInput.autocomplete='url';tgInput.placeholder='https://t.me/название_канала';tgInput.value=profile.telegramUrl||'';
    const channelHint=document.createElement('div');channelHint.className='admin-profile-status';channelHint.textContent='Ссылка будет видна всем, кто откроет твой мини-профиль.';
@@ -1077,7 +1085,7 @@ function openAdminProfile(profile){
    channelRemove.addEventListener('click',()=>{tgInput.value='';saveOwnMemberTelegram(profile,tgInput,channelSave,channelRemove,channelStatus)});
    tgInput.addEventListener('input',()=>{channelRemove.disabled=!tgInput.value.trim()});
    channelActions.append(channelSave,channelRemove);
-   editor.append(avatarActions,avatarHint,avatarStatus,tgLabel,tgInput,channelHint,channelActions,channelStatus);
+   editor.append(avatarActions,avatarHint,avatarStatus,aboutLabel,aboutInput,aboutCount,aboutHint,aboutSave,aboutStatus,tgLabel,tgInput,channelHint,channelActions,channelStatus);
   }
   root.append(editor);
  }
@@ -1135,6 +1143,29 @@ async function saveAdminProfileChanges(profile,aboutInput,tgInput,saveButton,rem
   const updated=adminProfiles[normalizedName(profile.name)]||profile;
   openAdminProfile(updated);
  }catch(error){status.textContent=error.message||'Не удалось сохранить профиль.';saveButton.disabled=false;removeButton.disabled=!tgInput.value.trim()}
+}
+async function saveOwnMemberBio(profile,input,button,status){
+ if(!hasActiveMembership()||profile.id!==currentMemberId())return;
+ const bio=input.value.trim();
+ if(bio.length>500){status.textContent='Описание не должно превышать 500 символов.';input.focus();return}
+ button.disabled=true;status.textContent='Сохраняем описание…';
+ try{
+  const response=await fetch('/api/members/bio',{
+   method:'POST',
+   headers:{'Content-Type':'application/json',Accept:'application/json',...profileAuthHeaders()},
+   body:JSON.stringify({bio})
+  });
+  const data=await response.json();
+  if(response.status===401){clearLocalMembership();openJoinModal();throw new Error(data.error||'Сессия закончилась. Войди снова.')}
+  if(!response.ok)throw new Error(data.error||'Не удалось сохранить описание.');
+  profile.bio=data.bio||'';
+  await loadMembers();
+  const updated=Object.values(adminProfiles).find(item=>item.id===profile.id)||profile;
+  openAdminProfile(updated);
+ }catch(error){
+  status.textContent=error.message||'Не удалось сохранить описание.';
+  button.disabled=false;
+ }
 }
 async function saveOwnMemberTelegram(profile,input,saveButton,removeButton,status){
  if(!hasActiveMembership()||profile.id!==currentMemberId())return;

@@ -444,6 +444,28 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/members/bio") {
+      if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: "Неверные данные описания." }, 400); }
+
+      const member = await getRequestMember(env, request, payload?.token);
+      if (!member) return json({ error: "Чтобы редактировать профиль, сначала войди в сообщество." }, 401);
+      if (member.role !== "member") return json({ error: "Для администратора описание редактируется в административном редакторе профиля." }, 403);
+
+      const bio = typeof payload?.bio === "string" ? payload.bio.trim() : "";
+      if (bio.length > 500) return json({ error: "Описание «О себе» не должно превышать 500 символов." }, 400);
+
+      try {
+        await env.DB.prepare("UPDATE members SET bio = ? WHERE id = ? AND role = 'member'")
+          .bind(bio, member.id).run();
+        return json({ success: true, bio });
+      } catch {
+        return json({ error: "Не удалось сохранить описание профиля." }, 500);
+      }
+    }
+
     if (url.pathname === "/api/members/telegram") {
       if (request.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
       let payload;
