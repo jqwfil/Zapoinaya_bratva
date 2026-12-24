@@ -283,7 +283,7 @@ body.dark .media-viewer-trigger{background:#303d4b;border-color:#48596a;color:#c
 <div class="album-view" id="albumView" hidden>
 <div class="album-view-head"><button class="btn mutedbtn" id="backAlbums">← Все альбомы</button><h3 id="openedAlbumName"></h3></div>
 <div class="album-upload">
-<div class="field"><label for="uploadAuthor">Отправитель</label><input id="uploadAuthor" type="text" maxlength="40" placeholder="Кто добавил файл?"></div><div class="field"><label for="uploadCaption">Подпись к файлам (необязательно)</label><input id="uploadCaption" type="text" maxlength="120" placeholder="Например: наша встреча летом"></div>
+<div class="field"><label for="uploadAuthor">Отправитель</label><input id="uploadAuthor" type="text" maxlength="40" placeholder="Имя администратора" readonly></div><div class="field"><label for="uploadCaption">Подпись к файлам (необязательно)</label><input id="uploadCaption" type="text" maxlength="120" placeholder="Например: наша встреча летом"></div>
 <label for="mediaFiles">Выбери фото, видео или музыку</label>
 <input id="mediaFiles" type="file" accept="image/*,video/*,audio/*" multiple>
 <button type="button" class="btn" id="uploadMedia">Загрузить в альбом</button><div id="uploadStatus" class="album-note" role="status" aria-live="polite">Сначала выбери файл, затем нажми «Загрузить в альбом».</div>
@@ -1445,6 +1445,8 @@ async function openAlbum(albumId){
  if(!album){await refreshAlbumList();album=sharedAlbums.find(x=>x.id===albumId)}
  if(!album)return;
  $('#openedAlbumName').textContent=album.name;
+ $('#uploadAuthor').value=currentMemberName();
+ $('#uploadAuthor').readOnly=true;
  $('#albumList').hidden=true;$('#albumView').hidden=false;
  renderAlbumItems(album.items||[]);
 }
